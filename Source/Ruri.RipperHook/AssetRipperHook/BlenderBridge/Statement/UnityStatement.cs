@@ -828,7 +828,7 @@ public sealed class UnityStatement
         HashSet<IRenderer> discard = UnityRenderers.LodDiscardSet(lodGroups, _options.Detail);
         Dictionary<IRenderer, int> lodOf = LodLevels(lodGroups);
         foreach (UnityRendererInfo info in Filled(UnityRenderers.Renderers(skinned, meshRenderers, hierarchy, filters, skips,
-                     (renderer, _) => !discard.Contains(renderer))))
+                     (renderer, _) => !discard.Contains(renderer), _plan.UnityAdapter?.RendererEnabled)))
         {
             (DecodedMesh? decoded, string meshKey, string builtin) = ResolveMesh(info);
             if (decoded is null)
@@ -1141,7 +1141,7 @@ public sealed class UnityStatement
         HashSet<IRenderer> discard = UnityRenderers.LodDiscardSet(lodGroups, _options.Detail);
         Dictionary<IRenderer, int> lodOf = LodLevels(lodGroups);
         foreach (UnityRendererInfo info in Filled(UnityRenderers.Renderers(skinned, meshRenderers, hierarchy, filters, skips,
-                     AtLevel(discard))))
+                     AtLevel(discard), _plan.UnityAdapter?.RendererEnabled)))
         {
             FlattenRenderer(info, hierarchy, rows, skeleton, lodOf);
         }
@@ -1457,7 +1457,8 @@ public sealed class UnityStatement
         UnityRendererFilters filters = new() { DetailLevel = _options.Detail, ShadowProxies = _options.ShadowProxies, Inactive = _options.Inactive };
         UnityRendererSkips skips = new();
         HashSet<IRenderer> discard = UnityRenderers.LodDiscardSet(lodGroups, _options.Detail);
-        List<UnityRendererInfo> renderers = Filled(UnityRenderers.Renderers(skinned, meshRenderers, hierarchy, filters, skips, AtLevel(discard))).ToList();
+        List<UnityRendererInfo> renderers = Filled(UnityRenderers.Renderers(skinned, meshRenderers, hierarchy, filters, skips,
+            AtLevel(discard), _plan.UnityAdapter?.RendererEnabled)).ToList();
 
         HashSet<string> weighted = new(StringComparer.Ordinal);
         foreach (UnityRendererInfo info in renderers.Where(info => info.Skinned))

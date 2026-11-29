@@ -224,15 +224,15 @@ public static class UnityRenderers
 
     public static IEnumerable<UnityRendererInfo> Renderers(IEnumerable<ISkinnedMeshRenderer> skinned,
         IEnumerable<IMeshRenderer> meshRenderers, UnityHierarchy hierarchy, UnityRendererFilters filters,
-        UnityRendererSkips skips, Func<IRenderer, string, bool> atLevel)
+        UnityRendererSkips skips, Func<IRenderer, string, bool> atLevel,
+        Func<IRenderer, UnityNode?, string, bool?>? rendererEnabled = null)
     {
         foreach (ISkinnedMeshRenderer renderer in skinned)
         {
             IGameObject? gameObject = renderer.GameObject_C25P;
             UnityNode? node = hierarchy.Of(gameObject);
             string name = gameObject?.Name ?? "Object";
-            bool? disabled = Accept(renderer, node, name, filters, skips, atLevel);
-            if (disabled is null)
+            if (Accept(renderer, node, name, filters, skips, atLevel, rendererEnabled) is not { } state)
             {
                 continue;
             }
@@ -246,8 +246,8 @@ public static class UnityRenderers
                 Materials = renderer.Materials_C25P.ToArray(),
                 Bones = renderer.BonesP.ToArray(),
                 SubMeshWindow = StaticBatchWindow(renderer),
-                Disabled = disabled.Value,
-                Enabled = renderer.Enabled_C25,
+                Disabled = state.Disabled,
+                Enabled = state.Enabled,
             };
         }
         foreach (IMeshRenderer renderer in meshRenderers)
@@ -255,8 +255,7 @@ public static class UnityRenderers
             IGameObject? gameObject = renderer.GameObject_C25P;
             UnityNode? node = hierarchy.Of(gameObject);
             string name = gameObject?.Name ?? "Object";
-            bool? disabled = Accept(renderer, node, name, filters, skips, atLevel);
-            if (disabled is null || node is null)
+            if (Accept(renderer, node, name, filters, skips, atLevel, rendererEnabled) is not { } state || node is null)
             {
                 continue;
             }
@@ -270,14 +269,15 @@ public static class UnityRenderers
                 Materials = renderer.Materials_C25P.ToArray(),
                 Bones = [],
                 SubMeshWindow = StaticBatchWindow(renderer),
-                Disabled = disabled.Value,
-                Enabled = renderer.Enabled_C25,
+                Disabled = state.Disabled,
+                Enabled = state.Enabled,
             };
         }
     }
 
-    private static bool? Accept(IRenderer renderer, UnityNode? node, string name, UnityRendererFilters filters,
-        UnityRendererSkips skips, Func<IRenderer, string, bool> atLevel)
+    private static (bool Enabled, bool Disabled)? Accept(IRenderer renderer, UnityNode? node, string name,
+        UnityRendererFilters filters, UnityRendererSkips skips, Func<IRenderer, string, bool> atLevel,
+        Func<IRenderer, UnityNode?, string, bool?>? rendererEnabled)
     {
         if (!atLevel(renderer, name))
         {
@@ -289,7 +289,8 @@ public static class UnityRenderers
             skips.Shadow++;
             return null;
         }
-        bool disabled = !renderer.Enabled_C25 || (node is not null && !node.ActiveInHierarchy);
+        bool enabled = rendererEnabled?.Invoke(renderer, node, name) ?? renderer.Enabled_C25;
+        bool disabled = !enabled || (node is not null && !node.ActiveInHierarchy);
         if (disabled)
         {
             if (filters.Inactive)
@@ -302,7 +303,7 @@ public static class UnityRenderers
                 return null;
             }
         }
-        return disabled;
+        return (enabled, disabled);
     }
 
     private static (int First, int Count)? StaticBatchWindow(IRenderer renderer)

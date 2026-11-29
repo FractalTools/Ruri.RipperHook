@@ -5,6 +5,7 @@ using AssetRipper.Export.Configuration;
 using AssetRipper.Processing;
 using AssetRipper.SourceGenerated.Classes.ClassID_108;
 using AssetRipper.SourceGenerated.Classes.ClassID_21;
+using AssetRipper.SourceGenerated.Classes.ClassID_25;
 using AssetRipper.SourceGenerated.Classes.ClassID_28;
 
 namespace Ruri.RipperHook.BlenderBridge.Statements;
@@ -20,6 +21,7 @@ public sealed class UnityStatementAdapter
     public Action<UnityStatementData>? Complete { get; init; }
     public Action<StatementNode, UnityNode, Func<IUnityObjectBase, string>>? Node { get; init; }
     public Action<StatementNode, UnityRendererInfo>? Renderer { get; init; }
+    public Func<IRenderer, UnityNode?, string, bool?>? RendererEnabled { get; init; }
     public string? TextureRoleLayer { get; init; }
     public Func<ITexture2D, string, ImageExportFormat[], StatementTexture?>? EncodeTexture { get; init; }
 }
