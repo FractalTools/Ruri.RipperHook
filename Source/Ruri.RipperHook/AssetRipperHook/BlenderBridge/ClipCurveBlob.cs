@@ -11,7 +11,7 @@ using Ruri.RipperHook.Animation;
 using Ruri.RipperHook.BlenderBridge.Conversion;
 using Ruri.RipperHook.BlenderBridge.Statements;
 using Ruri.RipperHook.Humanoid;
-using Ruri.RipperHook.RuriEngine;
+using Ruri.RipperHook.AzureNihilEngine;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -342,7 +342,7 @@ public static class ClipCurveBlob
     /// assembly, namespace, type name and the field the original member feeds); a script the table has no row for keeps its own.</summary>
     private static (string? Assembly, string? Namespace, string? Class, string? Attribute) EngineScript(IMonoScript? script, string? attribute)
     {
-        RecordTable records = RuriEngineSession.Records;
+        RecordTable records = AzureNihilEngineSession.Records;
         if (script is null || !records.TryFind(script, out RecordClass? row) || row.Component is not { } component)
         {
             return (script?.GetAssemblyNameFixed(), script?.Namespace.String, script?.ClassName_R.String, attribute);

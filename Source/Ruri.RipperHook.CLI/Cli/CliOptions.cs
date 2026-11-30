@@ -63,17 +63,17 @@ internal sealed class CliOptions
     public string[] SourceOptions { get; init; } = [];
     public string[] Modules { get; init; } = [];
 
-    public string? RuriEngineInput { get; init; }
+    public string? AzureNihilEngineInput { get; init; }
 
-    public string? RuriEngineMapping { get; init; }
+    public string? AzureNihilEngineMapping { get; init; }
 
-    public string? RuriEngineTypes { get; init; }
+    public string? AzureNihilEngineTypes { get; init; }
 
-    public string? RuriEngineGapReport { get; init; }
+    public string? AzureNihilEngineGapReport { get; init; }
 
-    public string? RuriEnginePackages { get; init; }
+    public string? AzureNihilEnginePackages { get; init; }
 
-    public string? RuriEngineRecords { get; init; }
+    public string? AzureNihilEngineRecords { get; init; }
 }
 
 internal sealed class CliOptionsBinder : BinderBase<CliOptions>
@@ -125,17 +125,17 @@ internal sealed class CliOptionsBinder : BinderBase<CliOptions>
     public Option<string[]> SourceOptionOption { get; }
     public Option<string[]> ModuleOption { get; }
 
-    public Option<string?> RuriEngineOption { get; }
+    public Option<string?> AzureNihilEngineOption { get; }
 
-    public Option<string?> RuriEngineMappingOption { get; }
+    public Option<string?> AzureNihilEngineMappingOption { get; }
 
-    public Option<string?> RuriEngineTypesOption { get; }
+    public Option<string?> AzureNihilEngineTypesOption { get; }
 
-    public Option<string?> RuriEngineGapReportOption { get; }
+    public Option<string?> AzureNihilEngineGapReportOption { get; }
 
-    public Option<string?> RuriEnginePackagesOption { get; }
+    public Option<string?> AzureNihilEnginePackagesOption { get; }
 
-    public Option<string?> RuriEngineRecordsOption { get; }
+    public Option<string?> AzureNihilEngineRecordsOption { get; }
 
     public Argument<string[]> Passthrough { get; }
 
@@ -250,20 +250,20 @@ internal sealed class CliOptionsBinder : BinderBase<CliOptions>
         DataOutOption = new Option<string?>("--data-out",
             "Write a blob dataset's bytes to this file instead of printing a table "
             + "(e.g. --data core.bundle.standard --data-arg bundle=<path> --data-out out.ab).");
-        RuriEngineOption = new Option<string?>("--ruri-engine",
-            "Convert this Unity project folder or game install into RuriEngine data under --export: SE and mesh/material JSON, JSON .meta files "
-            + "(guids kept, references as {fileID, guid, type}), binary payloads copied beside them, and RuriEngineGapReport.json. "
+        AzureNihilEngineOption = new Option<string?>("--azure-nihil-engine",
+            "Convert this Unity project folder or game install into AzureNihilEngine data under --export: SE and mesh/material JSON, JSON .meta files "
+            + "(guids kept, references as {fileID, guid, type}), binary payloads copied beside them, and AzureNihilEngineGapReport.json. "
             + "A folder holding Assets and ProjectSettings is read as a Unity YAML project; anything else is read as a game install.");
-        RuriEngineMappingOption = new Option<string?>("--ruri-engine-mapping",
-            "With --ruri-engine: a mapping table JSON to use instead of the embedded one (Unity class -> engine type, field renames, importer handling).");
-        RuriEngineTypesOption = new Option<string?>("--ruri-engine-types",
-            "With --ruri-engine: an engine type tree .tpk (Ruri.Tpk --ruriengine) to use instead of the embedded one.");
-        RuriEngineGapReportOption = new Option<string?>("--ruri-engine-gap-report",
-            "With --ruri-engine: where to write the gap report JSON; default <export>/RuriEngineGapReport.json.");
-        RuriEnginePackagesOption = new Option<string?>("--ruri-engine-packages",
-            "With --ruri-engine on a Unity YAML project: the package cache folder (Library/PackageCache of the project) whose packages resolve the scripts and YAML assets the project refers to; default <project>/Library/PackageCache when it exists.");
-        RuriEngineRecordsOption = new Option<string?>("--ruri-engine-records",
-            "With --ruri-engine: a record table JSON (original script class -> engine component type, member claims, list members, constant rows) the converter loads to write script records as engine components; nothing but this table names an original class.");
+        AzureNihilEngineMappingOption = new Option<string?>("--azure-nihil-engine-mapping",
+            "With --azure-nihil-engine: a mapping table JSON to use instead of the embedded one (Unity class -> engine type, field renames, importer handling).");
+        AzureNihilEngineTypesOption = new Option<string?>("--azure-nihil-engine-types",
+            "With --azure-nihil-engine: an engine type tree .tpk (Ruri.Tpk --azurenihilengine) to use instead of the embedded one.");
+        AzureNihilEngineGapReportOption = new Option<string?>("--azure-nihil-engine-gap-report",
+            "With --azure-nihil-engine: where to write the gap report JSON; default <export>/AzureNihilEngineGapReport.json.");
+        AzureNihilEnginePackagesOption = new Option<string?>("--azure-nihil-engine-packages",
+            "With --azure-nihil-engine on a Unity YAML project: the package cache folder (Library/PackageCache of the project) whose packages resolve the scripts and YAML assets the project refers to; default <project>/Library/PackageCache when it exists.");
+        AzureNihilEngineRecordsOption = new Option<string?>("--azure-nihil-engine-records",
+            "With --azure-nihil-engine: a record table JSON (original script class -> engine component type, member claims, list members, constant rows) the converter loads to write script records as engine components; nothing but this table names an original class.");
         Passthrough = new Argument<string[]>("passthrough", () => [], "Forwarded to AssetRipper Web UI when --load is omitted.");
         Passthrough.Arity = ArgumentArity.ZeroOrMore;
     }
@@ -303,12 +303,12 @@ internal sealed class CliOptionsBinder : BinderBase<CliOptions>
             ExportStandardBundleOption,
             SourceOptionOption,
             ModuleOption,
-            RuriEngineOption,
-            RuriEngineMappingOption,
-            RuriEngineTypesOption,
-            RuriEngineGapReportOption,
-            RuriEnginePackagesOption,
-            RuriEngineRecordsOption,
+            AzureNihilEngineOption,
+            AzureNihilEngineMappingOption,
+            AzureNihilEngineTypesOption,
+            AzureNihilEngineGapReportOption,
+            AzureNihilEnginePackagesOption,
+            AzureNihilEngineRecordsOption,
             Passthrough,
         };
         return root;
@@ -317,11 +317,11 @@ internal sealed class CliOptionsBinder : BinderBase<CliOptions>
     protected override CliOptions GetBoundValue(BindingContext bindingContext)
     {
         var pr = bindingContext.ParseResult;
-        string? ruriEngineInput = pr.GetValueForOption(RuriEngineOption);
+        string? azureNihilEngineInput = pr.GetValueForOption(AzureNihilEngineOption);
         return new CliOptions
         {
             Hooks = pr.GetValueForOption(Hook) ?? [],
-            LoadPaths = ruriEngineInput is { Length: > 0 } ? [ruriEngineInput] : pr.GetValueForOption(Load) ?? [],
+            LoadPaths = azureNihilEngineInput is { Length: > 0 } ? [azureNihilEngineInput] : pr.GetValueForOption(Load) ?? [],
             ExportPath = pr.GetValueForOption(Export),
             ListHooks = pr.GetValueForOption(ListHooks),
             Types = pr.GetValueForOption(Types) ?? [],
@@ -350,12 +350,12 @@ internal sealed class CliOptionsBinder : BinderBase<CliOptions>
             ExportStandardBundlePath = pr.GetValueForOption(ExportStandardBundleOption),
             SourceOptions = pr.GetValueForOption(SourceOptionOption) ?? [],
             Modules = pr.GetValueForOption(ModuleOption) ?? [],
-            RuriEngineInput = ruriEngineInput,
-            RuriEngineMapping = pr.GetValueForOption(RuriEngineMappingOption),
-            RuriEngineTypes = pr.GetValueForOption(RuriEngineTypesOption),
-            RuriEngineGapReport = pr.GetValueForOption(RuriEngineGapReportOption),
-            RuriEnginePackages = pr.GetValueForOption(RuriEnginePackagesOption),
-            RuriEngineRecords = pr.GetValueForOption(RuriEngineRecordsOption),
+            AzureNihilEngineInput = azureNihilEngineInput,
+            AzureNihilEngineMapping = pr.GetValueForOption(AzureNihilEngineMappingOption),
+            AzureNihilEngineTypes = pr.GetValueForOption(AzureNihilEngineTypesOption),
+            AzureNihilEngineGapReport = pr.GetValueForOption(AzureNihilEngineGapReportOption),
+            AzureNihilEnginePackages = pr.GetValueForOption(AzureNihilEnginePackagesOption),
+            AzureNihilEngineRecords = pr.GetValueForOption(AzureNihilEngineRecordsOption),
             DatasetList = pr.GetValueForOption(DataListOption),
             Passthrough = pr.GetValueForArgument(Passthrough) ?? [],
         };

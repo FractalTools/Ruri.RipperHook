@@ -113,11 +113,11 @@
 	</ItemGroup>
 
 	<ItemGroup>
-		<EmbeddedResource Include="AssetRipperHook\RuriEngine\RuriEngine.tpk">
-			<LogicalName>RuriEngine.tpk</LogicalName>
+		<EmbeddedResource Include="AssetRipperHook\AzureNihilEngine\AzureNihilEngine.tpk">
+			<LogicalName>AzureNihilEngine.tpk</LogicalName>
 		</EmbeddedResource>
-		<EmbeddedResource Include="AssetRipperHook\RuriEngine\Mapping\RuriEngineMapping.json">
-			<LogicalName>RuriEngineMapping.json</LogicalName>
+		<EmbeddedResource Include="AssetRipperHook\AzureNihilEngine\Mapping\AzureNihilEngineMapping.json">
+			<LogicalName>AzureNihilEngineMapping.json</LogicalName>
 		</EmbeddedResource>
 	</ItemGroup>
 
