@@ -80,7 +80,7 @@ public static class UnityDatasets
                 continue;
             }
             string name = mesh.GetBestName();
-            string key = Key(identities, mesh);
+            string key = ClosureGraphBlob.KeyOf(identities, mesh);
             int index = 0;
             foreach (MeshBlendShapeChannel channel in mesh.Shapes.Channels)
             {
@@ -99,9 +99,4 @@ public static class UnityDatasets
     /// than reported as this row's.</summary>
     private static bool Reaches(HashSet<string> reached, IUnityObjectBase asset) =>
         reached.Count == 0 || reached.Contains(asset.Collection.Name);
-
-    /// <summary>One asset's identity inside a closure, in the SAME words the export side keys by
-    /// -- so a row read here names the one asset a later load asks for.</summary>
-    private static string Key(Dictionary<AssetCollection, string> identities, IUnityObjectBase asset) =>
-        string.Create(CultureInfo.InvariantCulture, $"{identities[asset.Collection]}|{asset.PathID}");
 }

@@ -26,6 +26,7 @@ namespace Ruri.RipperHook.AR
 		private readonly HashSet<IMesh> badMeshSet = new();
 		private readonly Dictionary<string, LinkedList<IMesh>> meshNameDictionary = new();
 		private readonly Dictionary<string, List<(IMesh, IRenderer, IMeshFilter, ITransform)>> cleanNameToParts = new();
+		private readonly HashSet<string> recordedOrigins = new();
 
 		public void Process(GameData gameData)
 		{
@@ -49,7 +50,7 @@ namespace Ruri.RipperHook.AR
 			foreach ((string cleanName, List<(IMesh, IRenderer, IMeshFilter, ITransform)> list) in cleanNameToParts)
 			{
 				Logger.Info(LogCategory.Processing, $"Attempting to recreate {cleanName} from {list.Count} instances");
-				LinkedList<LinkedList<(MeshData, IRenderer, IMeshFilter)>> boxes = new();
+				LinkedList<LinkedList<(MeshData, IRenderer, IMeshFilter, IMesh)>> boxes = new();
 				foreach ((IMesh combinedMesh, IRenderer renderer, IMeshFilter meshFilter, ITransform transform) in list)
 				{
 					if (TryGetOrMakeCombinedMeshData(combinedMesh, out MeshData combinedMeshData))
@@ -58,10 +59,10 @@ namespace Ruri.RipperHook.AR
 						CreateTranformations(transform, out Transformation transformation, out Transformation inverseTransformation);
 						ApplyTransformationToMeshData(instanceMeshData, transformation, inverseTransformation);
 						bool addedToABox = false;
-						foreach (LinkedList<(MeshData, IRenderer, IMeshFilter)> box in boxes)
+						foreach (LinkedList<(MeshData, IRenderer, IMeshFilter, IMesh)> box in boxes)
 						{
 							bool shouldGoInTheBox = true;
-							foreach ((MeshData otherMeshData, _, _) in box)
+							foreach ((MeshData otherMeshData, _, _, _) in box)
 							{
 								if (!AreApproximatelyEqual(instanceMeshData, otherMeshData))
 								{
@@ -71,21 +72,21 @@ namespace Ruri.RipperHook.AR
 							}
 							if (shouldGoInTheBox)
 							{
-								box.AddFirst((instanceMeshData, renderer, meshFilter));
+								box.AddFirst((instanceMeshData, renderer, meshFilter, combinedMesh));
 								addedToABox = true;
 								break;
 							}
 						}
 						if (!addedToABox)
 						{
-							LinkedList<(MeshData, IRenderer, IMeshFilter)> box = new();
-							box.AddFirst((instanceMeshData, renderer, meshFilter));
+							LinkedList<(MeshData, IRenderer, IMeshFilter, IMesh)> box = new();
+							box.AddFirst((instanceMeshData, renderer, meshFilter, combinedMesh));
 							boxes.AddLast(box);
 						}
 					}
 				}
 				Logger.Info(LogCategory.Processing, $"Separated instances of {cleanName} into {boxes.Count} boxes");
-				foreach (LinkedList<(MeshData, IRenderer, IMeshFilter)> box in boxes)
+				foreach (LinkedList<(MeshData, IRenderer, IMeshFilter, IMesh)> box in boxes)
 				{
 					IMesh? separatedMesh = null;
 					if (meshNameDictionary.TryGetValue(cleanName, out LinkedList<IMesh>? originalMeshes))
@@ -107,9 +108,10 @@ namespace Ruri.RipperHook.AR
 					{
 						MeshData averageMeshData = box.Count == 1 ? box.First!.Value.Item1 : Average(box.Select(t => t.Item1));
 						separatedMesh = MakeMeshFromData(cleanName, averageMeshData, processedCollection);
+						RecordOrigin(separatedMesh, box);
 					}
 
-					foreach ((_, IRenderer renderer, IMeshFilter meshFilter) in box)
+					foreach ((_, IRenderer renderer, IMeshFilter meshFilter, _) in box)
 					{
 						ApplyMeshToRendererAndFilter(separatedMesh, renderer, meshFilter);
 					}
@@ -117,7 +119,38 @@ namespace Ruri.RipperHook.AR
 			}
 
 			meshNameDictionary.Clear();
+			recordedOrigins.Clear();
 			cleanNameToParts.Clear();
+		}
+
+		private void RecordOrigin(IMesh separatedMesh, LinkedList<(MeshData, IRenderer, IMeshFilter, IMesh)> box)
+		{
+			SeparatedMeshOrigin? anchor = null;
+			foreach ((_, IRenderer renderer, _, IMesh combinedMesh) in box)
+			{
+				SeparatedMeshOrigin candidate = new(combinedMesh, string.Join(',', renderer.GetSubmeshIndices()));
+				if (anchor is null || CompareOrigins(candidate, anchor) < 0)
+				{
+					anchor = candidate;
+				}
+			}
+			string part = $"{anchor!.CombinedMesh.Collection.Name}|{anchor.CombinedMesh.PathID}#{anchor.SubMeshes}";
+			if (!recordedOrigins.Add(part))
+			{
+				throw new InvalidOperationException($"Two separated meshes were cut from the same part {part}");
+			}
+			SeparatedMeshOrigin.Record(separatedMesh, anchor);
+		}
+
+		private static int CompareOrigins(SeparatedMeshOrigin left, SeparatedMeshOrigin right)
+		{
+			int byCollection = string.CompareOrdinal(left.CombinedMesh.Collection.Name, right.CombinedMesh.Collection.Name);
+			if (byCollection != 0)
+			{
+				return byCollection;
+			}
+			int byPath = left.CombinedMesh.PathID.CompareTo(right.CombinedMesh.PathID);
+			return byPath != 0 ? byPath : string.CompareOrdinal(left.SubMeshes, right.SubMeshes);
 		}
 
 		#region Average MeshData

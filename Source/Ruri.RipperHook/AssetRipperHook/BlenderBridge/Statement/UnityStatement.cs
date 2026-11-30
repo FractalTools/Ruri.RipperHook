@@ -137,8 +137,7 @@ public sealed class UnityStatement
         return result;
     }
 
-    public string KeyOf(IUnityObjectBase asset) =>
-        string.Create(CultureInfo.InvariantCulture, $"{_identities[asset.Collection]}|{asset.PathID}");
+    public string KeyOf(IUnityObjectBase asset) => ClosureGraphBlob.KeyOf(_identities, asset);
 
     private static int LayerOf(IGameObject? gameObject) => gameObject is null ? 0 : (int)gameObject.Layer;
 

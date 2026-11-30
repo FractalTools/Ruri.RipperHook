@@ -1,6 +1,10 @@
+using AssetRipper.Assets;
 using AssetRipper.Assets.Bundles;
 using AssetRipper.Assets.Collections;
 using AssetRipper.Processing;
+using AssetRipper.SourceGenerated.Classes.ClassID_43;
+using Ruri.RipperHook.AR;
+using System.Globalization;
 using System.Text;
 
 namespace Ruri.RipperHook.BlenderBridge;
@@ -10,6 +14,15 @@ namespace Ruri.RipperHook.BlenderBridge;
 /// every side that keys an asset, so a row read in one dataset names the asset another loads.</summary>
 public static class ClosureGraphBlob
 {
+    public static string KeyOf(IReadOnlyDictionary<AssetCollection, string> identities, IUnityObjectBase asset)
+    {
+        if (asset is IMesh mesh && SeparatedMeshOrigin.TryGet(mesh, out SeparatedMeshOrigin? origin))
+        {
+            return KeyOf(identities, origin.CombinedMesh) + "#" + origin.SubMeshes;
+        }
+        return string.Create(CultureInfo.InvariantCulture, $"{identities[asset.Collection]}|{asset.PathID}");
+    }
+
     public static Dictionary<AssetCollection, string> CollectionIdentities(GameData gameData)
     {
         Dictionary<AssetCollection, string> identities = new(ReferenceEqualityComparer.Instance);
