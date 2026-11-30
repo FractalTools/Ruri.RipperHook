@@ -4,10 +4,11 @@ using System.Text.Json;
 
 namespace Ruri.RipperHook.AzureNihilEngine;
 
-internal sealed class RecordConverter(RecordTable table, GapReport gaps, string file)
+internal sealed class RecordConverter(RecordTable table, AzureNihilEngineMapping mapping, GapReport gaps, string file)
 {
     private const string PersistentCallsMember = "PersistentCalls";
     private const string CallsMember = "Calls";
+    private const string ModeMember = "Mode";
     private const string EnabledKey = "$enabled";
     private const string ValueMember = "Value";
     private const string AssetMember = "assetId";
@@ -27,6 +28,8 @@ internal sealed class RecordConverter(RecordTable table, GapReport gaps, string 
         public bool IsListElement { get; init; }
 
         public bool AllowPersistentEvents { get; init; } = true;
+
+        public long? CallMode { get; set; }
 
         public List<KeyValuePair<string, ObjectValue>> PersistentEvents { get; init; } = new();
 
@@ -284,7 +287,24 @@ internal sealed class RecordConverter(RecordTable table, GapReport gaps, string 
                 AssignReserved(result, field, state, memberKey);
                 continue;
             }
-            if (field.Member is not { } member || !source.TryGet(member, out Value? value))
+            if (field.Kind == "Action")
+            {
+                if (ResolveAction(field, source, result, path, used) is { } action)
+                {
+                    result.Add(field.Name, action);
+                }
+                continue;
+            }
+            if (field.Member is not { } member)
+            {
+                continue;
+            }
+            if (field.Slot is { } slot && state.CallMode is { } mode && mode != slot)
+            {
+                used.Add(member);
+                continue;
+            }
+            if (!source.TryGet(member, out Value? value))
             {
                 continue;
             }
@@ -293,9 +313,7 @@ internal sealed class RecordConverter(RecordTable table, GapReport gaps, string 
                 gaps.Add(GapCategories.ShapeMismatch, $"{Combine(path, member)}: claimed by two fields", file);
                 continue;
             }
-            Value? converted = field.Kind == "ActionOwner"
-                ? ResolveOwner(field, value, result, Combine(path, member))
-                : ConvertField(field, value, Combine(path, member), state);
+            Value? converted = ConvertField(field, value, Combine(path, member), state);
             if (converted is not null)
             {
                 result.Add(field.Name, converted);
@@ -304,6 +322,7 @@ internal sealed class RecordConverter(RecordTable table, GapReport gaps, string 
         claimed = used.Count;
         if (strict)
         {
+            used.UnionWith(plan.Ignore);
             ReportUnclaimed(source, path, used, state);
         }
         return result;
@@ -332,27 +351,60 @@ internal sealed class RecordConverter(RecordTable table, GapReport gaps, string 
         }
     }
 
-    private Value? ResolveOwner(RecordField field, Value value, ObjectValue result, string where)
+    private Value? ResolveAction(RecordField field, ObjectValue source, ObjectValue result, string path, HashSet<string> used)
     {
-        if (value is not ScalarValue { Kind: ScalarKind.Text } declared)
+        string method = TextOf(source, field.Member, used);
+        string typeName = RecordTable.TypeNameOf(TextOf(source, field.Declared, used));
+        string key = typeName + "." + method;
+        string where = $"{file}: {Combine(path, field.Name)}";
+        if (typeName.Length == 0 || method.Length == 0)
         {
-            return Mismatch(where, value, "text");
+            gaps.Add(GapCategories.UnmappedAction, key, where);
+            return null;
         }
-        string owner = declared.Text;
-        if (field.Owner is { } sibling
-            && result.TryGet(sibling, out Value? pointer)
+        string? targetType = TargetComponentType(result, field.Owner);
+        string? action;
+        if (mapping.TryAction(typeName, method, out ActionRow? row))
+        {
+            if (row.TargetComponent && targetType is null)
+            {
+                gaps.Add(GapCategories.NoEngineType, $"{key} (target class has no engine component)", where);
+                return null;
+            }
+            action = row.Action;
+        }
+        else
+        {
+            string? componentType = targetType ?? table.ComponentTypeOfName(typeName);
+            action = componentType is null ? null : table.ActionOf(componentType, method);
+        }
+        if (action is null)
+        {
+            gaps.Add(GapCategories.UnmappedAction, key, where);
+            return null;
+        }
+        return ScalarValue.FromText(action);
+    }
+
+    private static string TextOf(ObjectValue source, string? member, HashSet<string> used)
+    {
+        if (member is null)
+        {
+            return string.Empty;
+        }
+        used.Add(member);
+        return source.TryGet(member, out Value? value) && value is ScalarValue { Kind: ScalarKind.Text } text ? text.Text : string.Empty;
+    }
+
+    private static string? TargetComponentType(ObjectValue result, string? pointerField)
+    {
+        return pointerField is not null
+            && result.TryGet(pointerField, out Value? pointer)
             && pointer is ObjectValue holder
-            && holder.TryGet(ComponentTypeMember, out Value? actual)
-            && actual is ScalarValue { Kind: ScalarKind.Text } resolved
-            && resolved.Text.Length > 0)
-        {
-            owner = resolved.Text;
-        }
-        else if (table.ComponentTypeOfName(owner) is { } engine)
-        {
-            owner = engine;
-        }
-        return Encoding.UTF8.GetByteCount(owner) <= field.Capacity ? ScalarValue.FromText(owner) : Mismatch(where, value, $"text up to {field.Capacity} bytes");
+            && holder.TryGet(ComponentTypeMember, out Value? type)
+            && type is ScalarValue { Kind: ScalarKind.Text, Text.Length: > 0 } text
+            ? text.Text
+            : null;
     }
 
     private static string Combine(string path, string name) => path.Length == 0 ? name : path + "." + name;
@@ -440,6 +492,12 @@ internal sealed class RecordConverter(RecordTable table, GapReport gaps, string 
                     : Mismatch(where, value, $"text up to {field.Capacity} bytes");
             case "TextHash":
                 return value is ScalarValue { Kind: ScalarKind.Text } hashed ? ScalarValue.FromUnsigned(Fnv1a64(hashed.Text)) : Mismatch(where, value, "text");
+            case "HashedName":
+                if (value is not ScalarValue { Kind: ScalarKind.Text } name)
+                {
+                    return Mismatch(where, value, "text");
+                }
+                return name.Text.Length == 0 ? null : name;
             case "Structure":
                 RecordStruct nested = table.Structs[field.Struct!];
                 ObjectValue? mapped = value switch
@@ -546,6 +604,7 @@ internal sealed class RecordConverter(RecordTable table, GapReport gaps, string 
             {
                 if (items.Items[index] is ObjectValue call)
                 {
+                    callState.CallMode = call.TryGet(ModeMember, out Value? mode) && mode is ScalarValue { IsIntegral: true } integral ? integral.Signed : null;
                     elements.Add(MapStruct(plan, call, $"{callsPath}[{index}]", callState, true, out _));
                 }
             }

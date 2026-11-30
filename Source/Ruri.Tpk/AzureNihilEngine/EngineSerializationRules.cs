@@ -6,14 +6,14 @@ namespace Ruri.Tpk.AzureNihilEngine;
 
 internal static class EngineSerializationRules
 {
-    public const string SerializeFieldAttribute = "Ruri.Engine.Serialization.SerializeField";
-    public const string SerializeReferenceAttribute = "Ruri.Engine.Serialization.SerializeReference";
+    public const string SerializeFieldAttribute = "Ruri.Engine.SerializeField";
+    public const string SerializeReferenceAttribute = "Ruri.Engine.SerializeReference";
     public const int NestingLimit = 10;
 
     private const string ListDefinition = "System.Collections.Generic.List`1";
     private const string ViewDefinition = "System.ReadOnlyMemory`1";
-    private const string TypedAssetReferenceDefinition = "Ruri.Engine.AssetTables.AssetRef`1";
-    private const string UntypedAssetReference = "Ruri.Engine.AssetTables.AssetReference";
+    private const string TypedAssetReferenceDefinition = "Ruri.Engine.AssetRef`1";
+    private const string UntypedAssetReference = "Ruri.Engine.UntypedAssetRef";
 
     public static IReadOnlyList<FieldInfo> SerializedFields(Type type)
     {

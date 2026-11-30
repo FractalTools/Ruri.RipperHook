@@ -31,6 +31,13 @@ internal sealed class ClassRow
     public string Extension { get; init; } = "entity";
 }
 
+internal sealed class ActionRow
+{
+    public string Action { get; init; } = string.Empty;
+
+    public bool TargetComponent { get; init; }
+}
+
 internal sealed class SplitGroup
 {
     public string Component { get; init; } = string.Empty;
@@ -100,6 +107,8 @@ internal sealed class AzureNihilEngineMapping
     public Dictionary<string, string> OutputRelocations { get; init; } = new();
 
     public Dictionary<string, ClassRow> Classes { get; init; } = new();
+
+    public Dictionary<string, ActionRow> Actions { get; init; } = new();
 
     public Dictionary<string, Dictionary<string, long>> CurrentVersions { get; init; } = new();
 
@@ -217,6 +226,11 @@ internal sealed class AzureNihilEngineMapping
     {
         relocations ??= new Dictionary<string, string>(OutputRelocations, StringComparer.OrdinalIgnoreCase);
         return relocations.TryGetValue(relativePath.Replace('\\', '/'), out string? target) ? target : null;
+    }
+
+    public bool TryAction(string typeName, string method, [NotNullWhen(true)] out ActionRow? row)
+    {
+        return Actions.TryGetValue(typeName + "." + method, out row);
     }
 
     public bool TryRename(string engineTypeName, string sourceName, [NotNullWhen(true)] out string? engineName)

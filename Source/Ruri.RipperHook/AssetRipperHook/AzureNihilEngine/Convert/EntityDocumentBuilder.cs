@@ -75,7 +75,7 @@ internal sealed class EntityDocumentBuilder(AzureNihilEngineMapping mapping, Eng
             return null;
         }
         RecordEntry entry = new(className, behaviour.Enabled != 0, behaviour.Name.String, behaviour.Name.String, fields, references.Local(behaviour.PathID).Target, static () => []);
-        return new RecordConverter(records, gaps, file).Convert(entry, record);
+        return new RecordConverter(records, mapping, gaps, file).Convert(entry, record);
     }
 
     private ObjectValue WithoutBookkeeping(ObjectValue source)

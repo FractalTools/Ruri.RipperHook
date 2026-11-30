@@ -23,7 +23,7 @@ internal sealed class NodeEntityWriter(UnityYamlAssetCollection collection, Node
     {
         string file = collection.Entry.RelativePath;
         YamlValues values = new(collection, mapping, records, gaps, file);
-        RecordConverter converter = new(records, gaps, file);
+        RecordConverter converter = new(records, mapping, gaps, file);
         ObjectValue entities = new();
         foreach (NodeObject node in nodes.Objects)
         {

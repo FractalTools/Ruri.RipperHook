@@ -19,7 +19,11 @@ internal sealed class RecordField
 
     public string? Member { get; init; }
 
+    public string? Declared { get; init; }
+
     public string? Owner { get; init; }
+
+    public int? Slot { get; init; }
 }
 
 internal sealed class RecordStruct
@@ -27,6 +31,8 @@ internal sealed class RecordStruct
     public string Assembly { get; init; } = string.Empty;
 
     public bool Enableable { get; init; }
+
+    public string[] Ignore { get; init; } = [];
 
     public RecordField[] Fields { get; init; } = [];
 }
@@ -108,6 +114,8 @@ internal sealed class RecordClass
 
     public string[] Ignore { get; init; } = [];
 
+    public Dictionary<string, string> Actions { get; init; } = new();
+
     public Dictionary<string, FieldSource> Fields { get; init; } = new();
 
     public ExtraComponent[] Extra { get; init; } = [];
@@ -148,6 +156,7 @@ internal sealed class RecordTable
     };
 
     private Dictionary<string, List<RecordClass>>? byClass;
+    private Dictionary<string, Dictionary<string, string>>? actionsByComponent;
 
     public static RecordTable Empty { get; } = new();
 
@@ -209,14 +218,48 @@ internal sealed class RecordTable
         return found && scripted!.Component is { } component ? component : string.Empty;
     }
 
-    public string? ComponentTypeOfName(string assemblyQualifiedName)
+    public static string TypeNameOf(string assemblyQualifiedName)
     {
         int comma = assemblyQualifiedName.IndexOf(',');
-        string name = (comma < 0 ? assemblyQualifiedName : assemblyQualifiedName[..comma]).Trim();
-        int dot = name.LastIndexOf('.');
-        string @namespace = dot < 0 ? string.Empty : name[..dot];
-        string className = dot < 0 ? name : name[(dot + 1)..];
+        return (comma < 0 ? assemblyQualifiedName : assemblyQualifiedName[..comma]).Trim();
+    }
+
+    public string? ComponentTypeOfName(string typeName)
+    {
+        int dot = typeName.LastIndexOf('.');
+        string @namespace = dot < 0 ? string.Empty : typeName[..dot];
+        string className = dot < 0 ? typeName : typeName[(dot + 1)..];
         return TryFind(className, @namespace, null, out RecordClass? row) && row.Component is { } component ? component : null;
+    }
+
+    public string? ActionOf(string componentType, string method)
+    {
+        actionsByComponent ??= IndexActions();
+        return actionsByComponent.TryGetValue(componentType, out Dictionary<string, string>? methods) && methods.TryGetValue(method, out string? action) ? action : null;
+    }
+
+    private Dictionary<string, Dictionary<string, string>> IndexActions()
+    {
+        Dictionary<string, Dictionary<string, string>> index = new(StringComparer.Ordinal);
+        foreach (RecordClass row in Classes)
+        {
+            if (row.Component is not { } component || row.Actions.Count == 0)
+            {
+                continue;
+            }
+            if (!index.TryGetValue(component, out Dictionary<string, string>? methods))
+            {
+                index[component] = methods = new Dictionary<string, string>(StringComparer.Ordinal);
+            }
+            foreach (KeyValuePair<string, string> entry in row.Actions)
+            {
+                if (!methods.TryAdd(entry.Key, entry.Value) && methods[entry.Key] != entry.Value)
+                {
+                    throw new InvalidDataException($"[AzureNihilEngine] {component}.{entry.Key} maps to two engine actions.");
+                }
+            }
+        }
+        return index;
     }
 
     private static string AssemblyOf(IMonoScript script)

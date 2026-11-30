@@ -362,8 +362,8 @@
   },
   "classes": {
     "MonoBehaviour": { "kind": "Scripted", "extension": "entity" },
-    "Mesh": { "kind": "Mapped", "engineType": "Ruri.Engine.MeshAssets.Mesh", "extension": "mesh" },
-    "Material": { "kind": "Mapped", "engineType": "Ruri.Engine.MaterialAssets.Material", "extension": "mat" },
+    "Mesh": { "kind": "Mapped", "engineType": "Ruri.Engine.Mesh", "extension": "mesh" },
+    "Material": { "kind": "Mapped", "engineType": "Ruri.Engine.Material", "extension": "mat" },
     "GraphicsSettings": { "kind": "Mapped", "engineType": "Ruri.ComponentSpace.GraphicsSettingsComponent", "extension": "entity" },
     "Texture2D": { "kind": "Payload" },
     "AudioClip": { "kind": "Payload" },
@@ -377,10 +377,21 @@
     "PrefabInstance": { "kind": "Reserved" },
     "Shader": { "kind": "Reserved" }
   },
+  "actions": {
+    "UnityEngine.GameObject.SetActive": { "action": "Entity.SetEnabled" },
+    "UnityEngine.Behaviour.set_enabled": { "action": "Component.SetEnabled", "targetComponent": true },
+    "UnityEngine.UI.Graphic.set_raycastTarget": { "action": "Ui.SetPickable" },
+    "UnityEngine.UI.Selectable.set_interactable": { "action": "Ui.SetInteractable" },
+    "UnityEngine.UI.Toggle.set_isOn": { "action": "Ui.SetChecked" },
+    "UnityEngine.Rendering.UI.DebugUIHandlerIntField.OnDecrement": { "action": "DebugUi.Decrement" },
+    "UnityEngine.Rendering.UI.DebugUIHandlerIntField.OnIncrement": { "action": "DebugUi.Increment" },
+    "UnityEngine.Rendering.UI.DebugUIHandlerUIntField.OnDecrement": { "action": "DebugUi.Decrement" },
+    "UnityEngine.Rendering.UI.DebugUIHandlerUIntField.OnIncrement": { "action": "DebugUi.Increment" },
+    "UnityEngine.Rendering.UI.DebugUIHandlerPanel.OnScrollbarClicked": { "action": "DebugUi.ScrollbarClicked" },
+    "UnityEngine.Rendering.UI.DebugUIHandlerPanel.ResetDebugManager": { "action": "DebugUi.ResetManager" }
+  },
   "currentVersions": {
-    "Ruri.RenderPipelines.Universal.Runtime.UniversalRenderPipelineAsset": { "k_AssetVersion": 15, "k_AssetPreviousVersion": 15 },
-    "Ruri.RenderPipelines.Universal.Runtime.UniversalRendererData": { "_assetVersion": 3 },
-    "Ruri.RenderPipelines.Universal.Runtime.UniversalRenderPipelineGlobalSettings": { "AssetVersion": 16 }
+    "Ruri.Engine.Rendering.Universal.UniversalRenderPipelineAsset": { "assetVersion": 15, "_assetPreviousVersion": 15 }
   },
   "fieldRenames": {
     "System.Numerics.Vector2": { "x": "X", "y": "Y" },
@@ -391,9 +402,7 @@
     "Ruri.Mathematics.Vector3Int": { "x": "X", "y": "Y", "z": "Z" },
     "Ruri.Mathematics.DoubleVector3": { "x": "X", "y": "Y", "z": "Z" },
     "Ruri.Mathematics.LinearRgba": { "r": "Red", "g": "Green", "b": "Blue" },
-    "Ruri.RenderPipelines.Universal.Runtime.UniversalRenderPipelineRuntimeShaders": { "m_FallbackErrorShader": "_substituteErrorShader" },
-    "Ruri.RenderPipelines.Core.Runtime.RenderPipelineGraphicsSettingsContainer": { "m_SettingsList": "_runtimeSettings" },
-    "Ruri.Engine.MaterialAssets.Material": {
+    "Ruri.Engine.Material": {
       "m_CustomRenderQueue": "RenderQueueOverride",
       "m_EnableInstancingVariants": "InstancingVariants"
     },

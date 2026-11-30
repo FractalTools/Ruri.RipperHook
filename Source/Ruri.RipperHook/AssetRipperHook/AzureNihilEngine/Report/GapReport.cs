@@ -6,6 +6,7 @@ namespace Ruri.RipperHook.AzureNihilEngine;
 internal static class GapCategories
 {
     public const string UnmappedClass = "unmappedClasses";
+    public const string UnmappedAction = "unmappedActions";
     public const string NoEngineType = "noEngineType";
     public const string UnresolvedClass = "unresolvedClasses";
     public const string UnresolvedScript = "unresolvedScripts";
