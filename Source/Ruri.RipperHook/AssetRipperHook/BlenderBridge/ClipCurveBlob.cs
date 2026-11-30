@@ -339,17 +339,29 @@ public static class ClipCurveBlob
     }
 
     /// <summary>The script a float curve drives and the field it drives, as the record table states them for the engine (the component's
-    /// assembly, namespace, type name and the field the original member feeds); a script the table has no row for keeps its own.</summary>
+    /// assembly, namespace, type name and the field the original member feeds); a script of the source engine's own packages is stated as
+    /// the engine component the mapping table names for it (no assembly: the engine identifies a component by its full name); a script
+    /// neither table has a row for keeps its own.</summary>
     private static (string? Assembly, string? Namespace, string? Class, string? Attribute) EngineScript(IMonoScript? script, string? attribute)
     {
-        RecordTable records = AzureNihilEngineSession.Records;
-        if (script is null || !records.TryFind(script, out RecordClass? row) || row.Component is not { } component)
+        if (script is null)
         {
-            return (script?.GetAssemblyNameFixed(), script?.Namespace.String, script?.ClassName_R.String, attribute);
+            return (null, null, null, attribute);
         }
-        int dot = component.LastIndexOf('.');
-        string? field = row.Fields.FirstOrDefault(pair => pair.Value.From == attribute).Key;
-        return (records.Structs.TryGetValue(component, out RecordStruct? plan) ? plan.Assembly : null, component[..dot], component[(dot + 1)..], field ?? attribute);
+        RecordTable records = AzureNihilEngineSession.Records;
+        if (records.TryFind(script, out RecordClass? row) && row.Component is { } component)
+        {
+            int dot = component.LastIndexOf('.');
+            string? field = row.Fields.FirstOrDefault(pair => pair.Value.From == attribute).Key;
+            return (records.Structs.TryGetValue(component, out RecordStruct? plan) ? plan.Assembly : null, component[..dot], component[(dot + 1)..], field ?? attribute);
+        }
+        string scriptName = script.Namespace.String.Length == 0 ? script.ClassName_R.String : script.Namespace.String + "." + script.ClassName_R.String;
+        if (AzureNihilEngineSession.Mapping.TryScriptComponent(scriptName, out string? engineComponent))
+        {
+            int dot = engineComponent.LastIndexOf('.');
+            return (string.Empty, engineComponent[..dot], engineComponent[(dot + 1)..], attribute);
+        }
+        return (script.GetAssemblyNameFixed(), script.Namespace.String, script.ClassName_R.String, attribute);
     }
 
     /// <summary>The weight a key states when its version of the engine states none: the third the engine fills a new key with.</summary>

@@ -390,6 +390,10 @@
     "UnityEngine.Rendering.UI.DebugUIHandlerPanel.OnScrollbarClicked": { "action": "DebugUi.ScrollbarClicked" },
     "UnityEngine.Rendering.UI.DebugUIHandlerPanel.ResetDebugManager": { "action": "DebugUi.ResetManager" }
   },
+  "scriptComponents": {
+    "UnityEngine.UI.Image": "Ruri.ComponentSpace.UIImageNodeComponent",
+    "TMPro.TextMeshProUGUI": "Ruri.ComponentSpace.UITextColorComponent"
+  },
   "currentVersions": {
     "Ruri.Engine.Rendering.Universal.UniversalRenderPipelineAsset": { "assetVersion": 15, "_assetPreviousVersion": 15 }
   },

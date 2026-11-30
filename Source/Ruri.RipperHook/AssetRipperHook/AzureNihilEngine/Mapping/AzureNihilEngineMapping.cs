@@ -110,6 +110,8 @@ internal sealed class AzureNihilEngineMapping
 
     public Dictionary<string, ActionRow> Actions { get; init; } = new();
 
+    public Dictionary<string, string> ScriptComponents { get; init; } = new();
+
     public Dictionary<string, Dictionary<string, long>> CurrentVersions { get; init; } = new();
 
     public Dictionary<string, Dictionary<string, string>> FieldRenames { get; init; } = new();
@@ -231,6 +233,11 @@ internal sealed class AzureNihilEngineMapping
     public bool TryAction(string typeName, string method, [NotNullWhen(true)] out ActionRow? row)
     {
         return Actions.TryGetValue(typeName + "." + method, out row);
+    }
+
+    public bool TryScriptComponent(string scriptFullName, [NotNullWhen(true)] out string? engineComponent)
+    {
+        return ScriptComponents.TryGetValue(scriptFullName, out engineComponent);
     }
 
     public bool TryRename(string engineTypeName, string sourceName, [NotNullWhen(true)] out string? engineName)
