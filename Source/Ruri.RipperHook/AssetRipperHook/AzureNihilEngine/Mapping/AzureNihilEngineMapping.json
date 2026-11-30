@@ -398,13 +398,10 @@
     "System.Numerics.Vector3": { "x": "X", "y": "Y", "z": "Z" },
     "System.Numerics.Vector4": { "x": "X", "y": "Y", "z": "Z", "w": "W" },
     "System.Numerics.Quaternion": { "x": "X", "y": "Y", "z": "Z", "w": "W" },
-    "Ruri.Mathematics.Vector2Int": { "x": "X", "y": "Y" },
-    "Ruri.Mathematics.Vector3Int": { "x": "X", "y": "Y", "z": "Z" },
-    "Ruri.Mathematics.DoubleVector3": { "x": "X", "y": "Y", "z": "Z" },
-    "Ruri.Mathematics.LinearRgba": { "r": "Red", "g": "Green", "b": "Blue" },
+    "Ruri.Mathematics.LinearRgba": { "r": "red", "g": "green", "b": "blue", "a": "alpha" },
     "Ruri.Engine.Material": {
-      "m_CustomRenderQueue": "RenderQueueOverride",
-      "m_EnableInstancingVariants": "InstancingVariants"
+      "m_CustomRenderQueue": "renderQueueOverride",
+      "m_EnableInstancingVariants": "instancingVariants"
     },
     "Ruri.ComponentSpace.StructurePoolSC": { "fallback": "reserve" }
   },

@@ -10,7 +10,7 @@ internal enum ObjectDomain : byte
     ForeignSubObject = 0,
     DerivedProduct = 1,
     VfsPathAlias = 2,
-    UnityFileId = 3,
+    LocalFileId = 3,
 }
 
 internal static class ObjectGuid
@@ -43,7 +43,7 @@ internal static class ObjectGuid
 
     public static Guid OfUnityObject(Guid fileGuid, long fileId, bool isMain)
     {
-        return isMain ? fileGuid : Derive(ObjectDomain.UnityFileId, fileGuid, fileId.ToString(CultureInfo.InvariantCulture));
+        return isMain ? fileGuid : Derive(ObjectDomain.LocalFileId, fileGuid, fileId.ToString(CultureInfo.InvariantCulture));
     }
 
     public static bool IsMainByStride(long fileId) => fileId % MainFileIdStride == 0;
