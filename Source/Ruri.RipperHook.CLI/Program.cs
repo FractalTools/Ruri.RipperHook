@@ -111,7 +111,7 @@ internal static class Program
         config.EnabledHooks.Add("SkipStreamingAssetsCopy");
         if (opts.AzureNihilEngineInput is { Length: > 0 })
         {
-            AzureNihilEngineSession.Configure(opts.AzureNihilEngineMapping, opts.AzureNihilEngineGapReport, opts.AzureNihilEngineTypes, opts.AzureNihilEnginePackages, opts.AzureNihilEngineRecords);
+            AzureNihilEngineSession.Configure(opts.AzureNihilEngineMapping, opts.AzureNihilEngineGapReport, opts.AzureNihilEngineTypes, opts.AzureNihilEnginePackages);
             config.EnabledHooks.Add("AzureNihilEngine");
             if (unityProject)
             {
@@ -124,7 +124,12 @@ internal static class Program
         }
         Console.Error.WriteLine($"[Ruri.CLI] hooks: {string.Join(", ", config.EnabledHooks)}");
         BlenderBridge.Data.CoreDatasets.Register();
-        BlenderBridge.Data.Session.SetOptions(ParseSourceOptions(opts.SourceOptions));
+        Dictionary<string, string> sourceOptions = ParseSourceOptions(opts.SourceOptions);
+        if (opts.AzureNihilEngineRecords is { Length: > 0 } records)
+        {
+            sourceOptions[AzureNihilEngineSession.RecordsOption] = records;
+        }
+        BlenderBridge.Data.Session.SetOptions(sourceOptions);
         Bootstrap.ApplyHooks(config);
         BlenderBridge.Data.Session.Open(gameRoot, config.EnabledHooks);
     }

@@ -1,16 +1,20 @@
+using Ruri.RipperHook.BlenderBridge.Data;
+
 namespace Ruri.RipperHook.AzureNihilEngine;
 
 public static class AzureNihilEngineSession
 {
+    public const string RecordsOption = "azurenihil.records";
+
     private static readonly object Gate = new();
 
     private static string? mappingPath;
     private static string? typesPath;
     private static string? gapReportPath;
     private static string? packageCachePath;
-    private static string? recordsPath;
+    private static string? recordsLoadedFrom;
+    private static RecordTable? records;
     private static Lazy<AzureNihilEngineMapping> mapping = NewMapping();
-    private static Lazy<RecordTable> records = NewRecords();
     private static Lazy<EngineTypes> types = NewTypes();
     private static GapReport gaps = new();
 
@@ -18,7 +22,22 @@ public static class AzureNihilEngineSession
 
     internal static EngineTypes Types => types.Value;
 
-    internal static RecordTable Records => records.Value;
+    internal static RecordTable Records
+    {
+        get
+        {
+            lock (Gate)
+            {
+                string path = Session.Option(RecordsOption);
+                if (records is null || !string.Equals(recordsLoadedFrom, path, StringComparison.Ordinal))
+                {
+                    records = RecordTable.Load(path);
+                    recordsLoadedFrom = path;
+                }
+                return records;
+            }
+        }
+    }
 
     internal static GapReport Gaps => gaps;
 
@@ -26,7 +45,7 @@ public static class AzureNihilEngineSession
 
     internal static string? PackageCachePath => packageCachePath;
 
-    public static void Configure(string? mappingOverride, string? gapReportOverride, string? typesOverride, string? packageCacheOverride, string? recordsOverride)
+    public static void Configure(string? mappingOverride, string? gapReportOverride, string? typesOverride, string? packageCacheOverride)
     {
         lock (Gate)
         {
@@ -34,7 +53,6 @@ public static class AzureNihilEngineSession
             gapReportPath = gapReportOverride;
             typesPath = typesOverride;
             packageCachePath = packageCacheOverride;
-            recordsPath = recordsOverride;
             Reset();
         }
     }
@@ -45,7 +63,7 @@ public static class AzureNihilEngineSession
         {
             mapping = NewMapping();
             types = NewTypes();
-            records = NewRecords();
+            records = null;
             gaps = new GapReport();
         }
     }
@@ -53,8 +71,6 @@ public static class AzureNihilEngineSession
     private static Lazy<AzureNihilEngineMapping> NewMapping() => new(() => AzureNihilEngineMapping.Load(mappingPath));
 
     private static Lazy<EngineTypes> NewTypes() => new(() => EngineTypes.Load(typesPath));
-
-    private static Lazy<RecordTable> NewRecords() => new(() => RecordTable.Load(recordsPath));
 }
 
 public static class UnityProjectLayout

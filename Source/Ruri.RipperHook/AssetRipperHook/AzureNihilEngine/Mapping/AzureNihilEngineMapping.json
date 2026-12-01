@@ -390,9 +390,19 @@
     "UnityEngine.Rendering.UI.DebugUIHandlerPanel.OnScrollbarClicked": { "action": "DebugUi.ScrollbarClicked" },
     "UnityEngine.Rendering.UI.DebugUIHandlerPanel.ResetDebugManager": { "action": "DebugUi.ResetManager" }
   },
-  "scriptComponents": {
-    "UnityEngine.UI.Image": "Ruri.ComponentSpace.UIImageNodeComponent",
-    "TMPro.TextMeshProUGUI": "Ruri.ComponentSpace.UITextColorComponent"
+  "curveKinds": {
+    "pos": { "component": "Ruri.Transform.LocalTransformComponent", "members": ["position.X", "position.Y", "position.Z"] },
+    "rot": { "component": "Ruri.Transform.LocalTransformComponent", "members": ["rotation.X", "rotation.Y", "rotation.Z", "rotation.W"] },
+    "euler": { "component": "Ruri.Transform.LocalTransformComponent", "members": ["eulerAngles.X", "eulerAngles.Y", "eulerAngles.Z"] },
+    "scale": { "component": "Ruri.Transform.LocalTransformComponent", "members": ["scale.X", "scale.Y", "scale.Z"] }
+  },
+  "curveProperties": {
+    "GameObject": { "component": "Ruri.ComponentSpace.DisabledComponent", "members": { "m_IsActive": "Enabled" } },
+    "AudioSource": { "component": "Ruri.ComponentSpace.AudioSourceComponent", "members": { "m_Enabled": "Enabled" } },
+    "RectTransform": { "component": "Ruri.ComponentSpace.UIRectTransformComponent", "members": { "m_AnchoredPosition.x": "anchoredPosition.X", "m_SizeDelta.y": "sizeDelta.Y" } },
+    "CanvasGroup": { "component": "Ruri.ComponentSpace.UICanvasGroupComponent", "members": { "m_Alpha": "alpha" } },
+    "UnityEngine.UI.Image": { "component": "Ruri.ComponentSpace.UIImageNodeComponent", "members": { "m_Color.r": "color.red", "m_Color.g": "color.green", "m_Color.b": "color.blue", "m_Color.a": "color.alpha" } },
+    "TMPro.TextMeshProUGUI": { "component": "Ruri.ComponentSpace.UITextColorComponent", "members": { "m_fontColor.r": "value.red", "m_fontColor.g": "value.green", "m_fontColor.b": "value.blue", "m_fontColor.a": "value.alpha" } }
   },
   "currentVersions": {
     "Ruri.Engine.Rendering.Universal.UniversalRenderPipelineAsset": { "assetVersion": 15, "_assetPreviousVersion": 15 }

@@ -32,13 +32,12 @@ public static class ClipCurveBlob
     /// another enumeration, so the reader reads them in the source engine's own value domain. <c>weighted</c> says the curve's
     /// block carries, after the four arrays every curve has (times, values, in slopes, out slopes), three more: in weights and out
     /// weights, each as wide as the values, and weighted modes, one per key (0 none, 1 in, 2 out, 3 both) -- which a curve read
-    /// from a clip has and no other producer writes. <c>className</c> is the class name of the native class a float curve drives,
-    /// where it is not a script's.</summary>
-    private sealed record CurveIndexEntry(string kind, string path, string? attr, int classId, int keys, long off,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? scriptAssembly = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? scriptNamespace = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? scriptClass = null,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? className = null,
+    /// from a clip has and no other producer writes. <c>component</c> is the engine component the curve drives and <c>members</c> the
+    /// member of it each scalar axis of the curve drives (one for a float curve), as the mapping and record tables state them; both
+    /// are null for a curve the engine has no counterpart for.</summary>
+    internal sealed record CurveIndexEntry(string kind, string path, string? attr, int classId, int keys, long off,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? component = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? members = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? preWrap = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] int? postWrap = null,
         [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingDefault)] bool weighted = false);
@@ -46,7 +45,7 @@ public static class ClipCurveBlob
     /// <summary><c>bakePositionXZ</c>, <c>bakePositionY</c> and <c>bakeOrientation</c> are the clip's three Bake Into Pose flags (the muscle clip's
     /// LoopBlendPositionXZ, LoopBlendPositionY and LoopBlendOrientation): an axis whose flag is set is part of the body's pose, one whose flag is not
     /// set is the motion of the root.</summary>
-    private sealed record ClipIndex(
+    internal sealed record ClipIndex(
         string name, float sampleRate, float startTime, float stopTime,
         bool bakePositionXZ, bool bakePositionY, bool bakeOrientation,
         List<CurveIndexEntry> curves, bool loopTime = false,
@@ -91,7 +90,8 @@ public static class ClipCurveBlob
 
         void Count(string kind, int dimensions, string path)
         {
-            index.Add(new CurveIndexEntry(kind, path, null, 0, frameCount, totalFloats));
+            (string? component, string[]? members) = KindBinding(kind);
+            index.Add(new CurveIndexEntry(kind, path, null, 0, frameCount, totalFloats, component, members));
             totalFloats += frameCount + 3L * frameCount * dimensions;
         }
 
@@ -185,8 +185,9 @@ public static class ClipCurveBlob
         foreach (ClipBuilder.ReducedChannel channel in channels)
         {
             int keys = channel.Frames.Length;
+            (string? component, string[]? members) = KindBinding(channel.Kind);
             index.Add(new CurveIndexEntry(channel.Kind, channel.Path,
-                channel.Attribute.Length == 0 ? null : channel.Attribute, channel.ClassId, keys, totalFloats));
+                channel.Attribute.Length == 0 ? null : channel.Attribute, channel.ClassId, keys, totalFloats, component, members));
             totalFloats += keys + 3L * keys * channel.Values.Length;
         }
         float[] payload = new float[totalFloats];
@@ -233,9 +234,8 @@ public static class ClipCurveBlob
         void Count(string kind, int keys, int dimensions, string path, string? attr = null, int classId = 0, IMonoScript? script = null,
             string? className = null, int? preWrap = null, int? postWrap = null, bool weighted = false)
         {
-            (string? scriptAssembly, string? scriptNamespace, string? scriptClass, string? driven) = EngineScript(script, attr);
-            index.Add(new CurveIndexEntry(kind, path, driven, classId, keys, totalFloats,
-                scriptAssembly, scriptNamespace, scriptClass, className, preWrap, postWrap, weighted));
+            (string? component, string[]? members) = kind == "float" ? EngineProperty(script, className, attr) : KindBinding(kind);
+            index.Add(new CurveIndexEntry(kind, path, attr, classId, keys, totalFloats, component, members, preWrap, postWrap, weighted));
             totalFloats += keys + 3L * keys * dimensions + (weighted ? (2L * dimensions + 1L) * keys : 0L);
         }
 
@@ -338,31 +338,35 @@ public static class ClipCurveBlob
         };
     }
 
-    /// <summary>The script a float curve drives and the field it drives, as the record table states them for the engine (the component's
-    /// assembly, namespace, type name and the field the original member feeds); a script of the source engine's own packages is stated as
-    /// the engine component the mapping table names for it (no assembly: the engine identifies a component by its full name); a script
-    /// neither table has a row for keeps its own.</summary>
-    private static (string? Assembly, string? Namespace, string? Class, string? Attribute) EngineScript(IMonoScript? script, string? attribute)
+    /// <summary>The engine component and member a float curve drives, as the tables state them: a script the record table has a row for
+    /// is the component of that row and the field whose claim is the curve's member; any other script, and a native class, is the row
+    /// the mapping table's curve properties give its full name or class name. A curve neither table claims has no counterpart in the
+    /// engine and states none.</summary>
+    private static (string? Component, string[]? Members) EngineProperty(IMonoScript? script, string? className, string? attribute)
     {
+        if (attribute is null)
+        {
+            return (null, null);
+        }
         if (script is null)
         {
-            return (null, null, null, attribute);
+            return className is null ? (null, null) : MappedProperty(className, attribute);
         }
-        RecordTable records = AzureNihilEngineSession.Records;
-        if (records.TryFind(script, out RecordClass? row) && row.Component is { } component)
+        if (AzureNihilEngineSession.Records.TryFind(script, out RecordClass? row) && row.Component is { } component)
         {
-            int dot = component.LastIndexOf('.');
             string? field = row.Fields.FirstOrDefault(pair => pair.Value.From == attribute).Key;
-            return (records.Structs.TryGetValue(component, out RecordStruct? plan) ? plan.Assembly : null, component[..dot], component[(dot + 1)..], field ?? attribute);
+            return field is null ? (null, null) : (component, [field]);
         }
         string scriptName = script.Namespace.String.Length == 0 ? script.ClassName_R.String : script.Namespace.String + "." + script.ClassName_R.String;
-        if (AzureNihilEngineSession.Mapping.TryScriptComponent(scriptName, out string? engineComponent))
-        {
-            int dot = engineComponent.LastIndexOf('.');
-            return (string.Empty, engineComponent[..dot], engineComponent[(dot + 1)..], attribute);
-        }
-        return (script.GetAssemblyNameFixed(), script.Namespace.String, script.ClassName_R.String, attribute);
+        return MappedProperty(scriptName, attribute);
     }
+
+    private static (string? Component, string[]? Members) MappedProperty(string typeName, string attribute) =>
+        AzureNihilEngineSession.Mapping.TryCurveMember(typeName, attribute, out string? component, out string? member) ? (component, [member]) : (null, null);
+
+    /// <summary>The engine component and the member each axis drives of a transform curve kind, as the mapping table's curve kinds state them.</summary>
+    private static (string? Component, string[]? Members) KindBinding(string kind) =>
+        AzureNihilEngineSession.Mapping.TryCurveKind(kind, out CurveKindRow? row) ? (row.Component, row.Members) : (null, null);
 
     /// <summary>The weight a key states when its version of the engine states none: the third the engine fills a new key with.</summary>
     private const float DefaultWeight = 1f / 3f;

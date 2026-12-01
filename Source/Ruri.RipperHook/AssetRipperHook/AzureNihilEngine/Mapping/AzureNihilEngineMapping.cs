@@ -54,6 +54,20 @@ internal sealed class SplitRow
     public SplitGroup[] Groups { get; init; } = [];
 }
 
+internal sealed class CurveKindRow
+{
+    public string Component { get; init; } = string.Empty;
+
+    public string[] Members { get; init; } = [];
+}
+
+internal sealed class CurvePropertyRow
+{
+    public string Component { get; init; } = string.Empty;
+
+    public Dictionary<string, string> Members { get; init; } = new();
+}
+
 internal sealed class AzureNihilEngineMapping
 {
     public const string ResourceName = "AzureNihilEngineMapping.json";
@@ -110,7 +124,9 @@ internal sealed class AzureNihilEngineMapping
 
     public Dictionary<string, ActionRow> Actions { get; init; } = new();
 
-    public Dictionary<string, string> ScriptComponents { get; init; } = new();
+    public Dictionary<string, CurveKindRow> CurveKinds { get; init; } = new();
+
+    public Dictionary<string, CurvePropertyRow> CurveProperties { get; init; } = new();
 
     public Dictionary<string, Dictionary<string, long>> CurrentVersions { get; init; } = new();
 
@@ -235,9 +251,22 @@ internal sealed class AzureNihilEngineMapping
         return Actions.TryGetValue(typeName + "." + method, out row);
     }
 
-    public bool TryScriptComponent(string scriptFullName, [NotNullWhen(true)] out string? engineComponent)
+    public bool TryCurveKind(string kind, [NotNullWhen(true)] out CurveKindRow? row)
     {
-        return ScriptComponents.TryGetValue(scriptFullName, out engineComponent);
+        return CurveKinds.TryGetValue(kind, out row);
+    }
+
+    public bool TryCurveMember(string typeName, string member, [NotNullWhen(true)] out string? component, [NotNullWhen(true)] out string? engineMember)
+    {
+        if (CurveProperties.TryGetValue(typeName, out CurvePropertyRow? row) && row.Members.TryGetValue(member, out engineMember))
+        {
+            component = row.Component;
+            return true;
+        }
+
+        component = null;
+        engineMember = null;
+        return false;
     }
 
     public bool TryRename(string engineTypeName, string sourceName, [NotNullWhen(true)] out string? engineName)
