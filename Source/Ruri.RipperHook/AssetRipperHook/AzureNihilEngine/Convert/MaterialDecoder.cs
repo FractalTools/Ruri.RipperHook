@@ -1,136 +1,193 @@
+using AssetRipper.Assets.Generics;
+using AssetRipper.Primitives;
+using AssetRipper.SourceGenerated.Classes.ClassID_21;
+using AssetRipper.SourceGenerated.Classes.ClassID_27;
+using AssetRipper.SourceGenerated.Extensions;
+using AssetRipper.SourceGenerated.Subclasses.ColorRGBAf;
+using AssetRipper.SourceGenerated.Subclasses.FastPropertyName;
+using AssetRipper.SourceGenerated.Subclasses.UnityPropertySheet;
+using AssetRipper.SourceGenerated.Subclasses.UnityTexEnv;
+using Ruri.RipperHook.BlenderBridge.Statements;
+
 namespace Ruri.RipperHook.AzureNihilEngine;
 
 internal static class MaterialDecoder
 {
-    private static readonly HashSet<string> KnownProperties = new(["serializedVersion", "m_TexEnvs", "m_Ints", "m_Floats", "m_Colors"], StringComparer.Ordinal);
+    private const string OneMinus = "OneMinus";
+    private const string Multiply = "Multiply";
+    private const int OpaqueQueue = 2000;
+    private const int CutoutQueue = 2450;
+    private const int TransparentQueue = 3000;
 
-    public static ObjectValue? Decode(DecodeContext context)
+    public static ObjectValue? Decode(IMaterial material, ReferenceResolver references, GapReport gaps, string file)
     {
-        ObjectValue material = new();
-        material.Add("sourceAsset", context.Pointer(context.Take("m_Shader"), "m_Shader"));
-        if (context.Pointer(context.Take("m_Parent"), "m_Parent") is ReferenceValue { IsNull: false } parent)
+        string shaderName = UnityMaterials.ShaderNameOf(material.Shader_C21P);
+        if (MaterialRules.Find(shaderName) is not { } rule)
         {
-            material.Add("baseMaterial", parent);
-        }
-        List<string> keywords = new();
-        AddTexts(keywords, context.Take("m_ValidKeywords"), "m_ValidKeywords");
-        AddTexts(keywords, context.Take("m_InvalidKeywords"), "m_InvalidKeywords");
-        if (keywords.Count > 0)
-        {
-            material.Add("keywordsValue", EngineValues.Texts(keywords));
-        }
-        if (YamlNodes.Items(context.Take("m_BuildTextureStacks"), "m_BuildTextureStacks").Count > 0)
-        {
-            context.Unsupported("virtual texture stacks (m_BuildTextureStacks)");
-        }
-        List<string> passes = new();
-        AddTexts(passes, context.Take("disabledShaderPasses"), "disabledShaderPasses");
-        if (passes.Count > 0)
-        {
-            material.Add("disabledShaderPasses", EngineValues.Texts(passes));
-        }
-        ReadProperties(context, material);
-        return material;
-    }
-
-    private static void ReadProperties(DecodeContext context, ObjectValue material)
-    {
-        UnityYamlMapping saved = YamlNodes.Mapping(context.Take("m_SavedProperties"), "m_SavedProperties");
-        foreach (KeyValuePair<string, UnityYamlNode> entry in saved.Entries)
-        {
-            if (!KnownProperties.Contains(entry.Key))
-            {
-                context.Ignored("m_SavedProperties." + entry.Key);
-            }
-        }
-        AddRows(material, "floatInputs", Named(YamlNodes.Optional(saved, "m_Floats"), "m_Floats"), static (name, value, path) =>
-        {
-            ObjectValue row = Row(name);
-            row.Add("value", ScalarValue.FromSingle((float)YamlNodes.Number(value, path)));
-            return row;
-        });
-        AddRows(material, "intInputs", Named(YamlNodes.Optional(saved, "m_Ints"), "m_Ints"), static (name, value, path) =>
-        {
-            ObjectValue row = Row(name);
-            row.Add("value", ScalarValue.FromInteger(YamlNodes.Integer(value, path)));
-            return row;
-        });
-        AddRows(material, "colorInputs", Named(YamlNodes.Optional(saved, "m_Colors"), "m_Colors"), static (name, value, path) =>
-        {
-            (double R, double G, double B, double A) color = YamlNodes.Color(value, path);
-            ObjectValue row = Row(name);
-            row.Add("value", EngineValues.Vector4(color.R, color.G, color.B, color.A));
-            return row;
-        });
-        AddRows(material, "textureInputs", Named(YamlNodes.Optional(saved, "m_TexEnvs"), "m_TexEnvs"), (name, value, path) => TextureRow(context, name, value, path));
-    }
-
-    private static ObjectValue? TextureRow(DecodeContext context, string name, UnityYamlNode value, string path)
-    {
-        UnityYamlMapping environment = YamlNodes.Mapping(value, path);
-        Value file = context.Pointer(YamlNodes.Optional(environment, "m_Texture"), path + ".m_Texture");
-        (double X, double Y) scale = YamlNodes.Vector2(YamlNodes.Field(environment, "m_Scale", path), path + ".m_Scale");
-        (double X, double Y) offset = YamlNodes.Vector2(YamlNodes.Field(environment, "m_Offset", path), path + ".m_Offset");
-        bool hasFile = file is ReferenceValue { IsNull: false };
-        if (!hasFile && scale == (1.0, 1.0) && offset == (0.0, 0.0))
-        {
+            gaps.Add(GapCategories.UnmappedClass, $"material shader {(shaderName.Length == 0 ? "(none)" : shaderName)}", $"{file}: {material.Name.String}");
             return null;
         }
-        ObjectValue row = Row(name);
-        if (hasFile)
+        Dictionary<string, float[]> numbers = ReadNumbers(material.SavedProperties_C21);
+        Dictionary<string, (ReferenceValue File, IUnityTexEnv Environment)> textures = ReadTextures(material, references, file);
+        ObjectValue result = new();
+        result.Add("shaderName", ScalarValue.FromText(rule.TargetShader));
+        result.Add("renderQueueOverride", ScalarValue.FromInteger(Holds(rule.TransparentWhen, numbers) ? TransparentQueue : Holds(rule.CutoutWhen, numbers) ? CutoutQueue : OpaqueQueue));
+        result.Add("instancingVariants", ScalarValue.FromBoolean(true));
+        if (rule.Keywords.Length > 0)
         {
-            row.Add("file", file);
+            result.Add("keywordsValue", EngineValues.Texts(rule.Keywords));
         }
-        row.Add("scale", EngineValues.Vector2(scale.X, scale.Y));
-        row.Add("translation", EngineValues.Vector2(offset.X, offset.Y));
-        return row;
-    }
-
-    private static void AddRows(ObjectValue material, string field, IEnumerable<KeyValuePair<string, UnityYamlNode>> entries, Func<string, UnityYamlNode, string, ObjectValue?> build)
-    {
-        ArrayValue rows = new();
-        foreach (KeyValuePair<string, UnityYamlNode> entry in entries)
+        ArrayValue floats = new();
+        ArrayValue colors = new();
+        foreach (MaterialScalarRule row in rule.Scalars)
         {
-            if (build(entry.Key, entry.Value, $"{field}.{entry.Key}") is { } row)
+            if (numbers.TryGetValue(row.Source, out float[]? source))
             {
-                rows.Items.Add(row);
+                AddNumber(row.Target, Transformed(source, row), floats, colors, gaps, $"{file}: {material.Name.String}.{row.Target}");
             }
         }
-        if (rows.Items.Count > 0)
+        foreach (MaterialConstantRule row in rule.Constants)
         {
-            material.Add(field, rows);
+            AddNumber(row.Target, row.Values, floats, colors, gaps, $"{file}: {material.Name.String}.{row.Target}");
         }
+        ArrayValue files = new();
+        foreach (MaterialTextureRule row in rule.Textures)
+        {
+            if (!textures.TryGetValue(row.Source, out (ReferenceValue File, IUnityTexEnv Environment) texture) || texture.File.IsNull)
+            {
+                continue;
+            }
+            ObjectValue input = new();
+            input.Add("name", ScalarValue.FromText(row.Target));
+            input.Add("file", texture.File);
+            input.Add("scale", EngineValues.Vector2(texture.Environment.Scale.X, texture.Environment.Scale.Y));
+            input.Add("translation", EngineValues.Vector2(texture.Environment.Offset.X, texture.Environment.Offset.Y));
+            files.Items.Add(input);
+        }
+        Add(result, "floatInputs", floats);
+        Add(result, "colorInputs", colors);
+        Add(result, "textureInputs", files);
+        return result;
     }
 
-    private static ObjectValue Row(string name)
+    private static Dictionary<string, float[]> ReadNumbers(IUnityPropertySheet sheet)
+    {
+        Dictionary<string, float[]> numbers = new(StringComparer.Ordinal);
+        if (sheet.Has_Ints())
+        {
+            foreach (AccessPairBase<Utf8String, int> pair in sheet.Ints)
+            {
+                numbers[pair.Key.String] = [pair.Value];
+            }
+        }
+        if (sheet.Has_Floats_AssetDictionary_Utf8String_Single())
+        {
+            foreach (AccessPairBase<Utf8String, float> pair in sheet.Floats_AssetDictionary_Utf8String_Single)
+            {
+                numbers[pair.Key.String] = [pair.Value];
+            }
+        }
+        else if (sheet.Has_Floats_AssetDictionary_FastPropertyName_Single())
+        {
+            foreach (AccessPairBase<FastPropertyName, float> pair in sheet.Floats_AssetDictionary_FastPropertyName_Single)
+            {
+                numbers[pair.Key.Name.String] = [pair.Value];
+            }
+        }
+        if (sheet.Has_Colors_AssetDictionary_Utf8String_ColorRGBAf())
+        {
+            foreach (AccessPairBase<Utf8String, ColorRGBAf> pair in sheet.Colors_AssetDictionary_Utf8String_ColorRGBAf)
+            {
+                numbers[pair.Key.String] = [pair.Value.R, pair.Value.G, pair.Value.B, pair.Value.A];
+            }
+        }
+        else if (sheet.Has_Colors_AssetDictionary_FastPropertyName_ColorRGBAf())
+        {
+            foreach (AccessPairBase<FastPropertyName, ColorRGBAf> pair in sheet.Colors_AssetDictionary_FastPropertyName_ColorRGBAf)
+            {
+                numbers[pair.Key.Name.String] = [pair.Value.R, pair.Value.G, pair.Value.B, pair.Value.A];
+            }
+        }
+        return numbers;
+    }
+
+    private static Dictionary<string, (ReferenceValue File, IUnityTexEnv Environment)> ReadTextures(IMaterial material, ReferenceResolver references, string file)
+    {
+        Dictionary<string, (ReferenceValue File, IUnityTexEnv Environment)> textures = new(StringComparer.Ordinal);
+        foreach ((Utf8String name, IUnityTexEnv environment) in material.GetTextureProperties())
+        {
+            if (references.Resolve(material.Collection, environment.Texture.FileID, environment.Texture.PathID, typeof(ITexture), $"{file}: {material.Name.String}.{name.String}.m_Texture") is ReferenceValue reference)
+            {
+                textures[name.String] = (reference, environment);
+            }
+        }
+        return textures;
+    }
+
+    private static float[] Transformed(float[] source, MaterialScalarRule row)
+    {
+        float[] values = (float[])source.Clone();
+        if (row.Transform == OneMinus)
+        {
+            values[0] = 1f - values[0];
+        }
+        else if (row.Transform == Multiply)
+        {
+            for (int component = 0; component < values.Length; component++)
+            {
+                values[component] *= row.Constant;
+            }
+        }
+        return values;
+    }
+
+    private static void AddNumber(string target, float[] values, ArrayValue floats, ArrayValue colors, GapReport gaps, string where)
     {
         ObjectValue row = new();
-        row.Add("name", ScalarValue.FromText(name));
-        return row;
-    }
-
-    private static IEnumerable<KeyValuePair<string, UnityYamlNode>> Named(UnityYamlNode? node, string path)
-    {
-        foreach (UnityYamlNode item in YamlNodes.Items(node, path))
+        row.Add("name", ScalarValue.FromText(target));
+        switch (values.Length)
         {
-            UnityYamlMapping entry = YamlNodes.Mapping(item, path);
-            if (entry.Entries.Count != 1)
-            {
-                throw new FormatException($"{path}: expected exactly one property per list entry");
-            }
-            yield return entry.Entries[0];
+            case 1:
+                row.Add("value", ScalarValue.FromSingle(values[0]));
+                floats.Items.Add(row);
+                break;
+            case 3:
+                row.Add("value", EngineValues.Vector4(values[0], values[1], values[2], 0));
+                colors.Items.Add(row);
+                break;
+            case 4:
+                row.Add("value", EngineValues.Vector4(values[0], values[1], values[2], values[3]));
+                colors.Items.Add(row);
+                break;
+            default:
+                gaps.Add(GapCategories.ShapeMismatch, $"material property {target} has {values.Length} components, only 1, 3 and 4 are supported", where);
+                break;
         }
     }
 
-    private static void AddTexts(List<string> destination, UnityYamlNode? node, string path)
+    private static bool Holds(MaterialCondition? condition, Dictionary<string, float[]> numbers)
     {
-        foreach (UnityYamlNode item in YamlNodes.Items(node, path))
+        if (condition is null || condition.Source.Length == 0 || !numbers.TryGetValue(condition.Source, out float[]? values) || values.Length == 0)
         {
-            string text = YamlNodes.Text(item, path);
-            if (!destination.Contains(text))
-            {
-                destination.Add(text);
-            }
+            return false;
+        }
+        float value = values[0];
+        return condition.Compare switch
+        {
+            "Equal" => value == condition.Value,
+            "NotEqual" => value != condition.Value,
+            "Greater" => value > condition.Value,
+            "GreaterOrEqual" => value >= condition.Value,
+            "Less" => value < condition.Value,
+            _ => value <= condition.Value,
+        };
+    }
+
+    private static void Add(ObjectValue result, string field, ArrayValue rows)
+    {
+        if (rows.Items.Count > 0)
+        {
+            result.Add(field, rows);
         }
     }
 }

@@ -1,14 +1,18 @@
+using AssetRipper.Assets;
+
 namespace Ruri.RipperHook.AzureNihilEngine;
 
-internal sealed class NodeFile(long rootKey, IReadOnlyList<NodeObject> objects, Dictionary<long, long> hosts, Dictionary<long, string> componentTypes)
+internal sealed class NodeFile(long rootKey, bool isScene, IReadOnlyList<NodeObject> objects, Dictionary<IUnityObjectBase, long> hosts)
 {
     public long RootKey { get; } = rootKey;
 
+    public bool IsScene { get; } = isScene;
+
     public IReadOnlyList<NodeObject> Objects { get; } = objects;
 
-    public ReferenceValue Reference(string fileGuid, long fileId)
-    {
-        long key = hosts.GetValueOrDefault(fileId, fileId);
-        return ReferenceValue.To(fileGuid, key, key == RootKey).WithComponentType(componentTypes.GetValueOrDefault(fileId, string.Empty));
-    }
+    public long ParentOf(NodeObject node) => node.ParentKey != 0 ? node.ParentKey : IsScene ? RootKey : 0;
+
+    public long KeyOf(IUnityObjectBase asset) => hosts.GetValueOrDefault(asset, asset.PathID);
+
+    public ReferenceValue Reference(Guid fileGuid, long key) => ReferenceValue.To(fileGuid, key, key == RootKey);
 }

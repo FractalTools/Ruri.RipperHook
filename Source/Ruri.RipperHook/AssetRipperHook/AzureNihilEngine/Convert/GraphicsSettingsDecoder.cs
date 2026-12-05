@@ -1,39 +1,31 @@
+using AssetRipper.Assets;
+
 namespace Ruri.RipperHook.AzureNihilEngine;
 
 internal static class GraphicsSettingsDecoder
 {
-    public static ObjectValue? Decode(DecodeContext context)
+    private const string CustomPipeline = "m_CustomRenderPipeline";
+    private const string GlobalSettingsMap = "m_RenderPipelineGlobalSettingsMap";
+
+    public static ObjectValue Decode(IUnityObjectBase asset, ReferenceResolver references, GapReport gaps, string file)
     {
+        ObjectValue fields = ValueTreeWalker.Walk(asset, asset.Collection, references, file);
         ObjectValue settings = new();
-        AddPointer(settings, "DefaultRenderPipeline", context.Pointer(context.Take("m_CustomRenderPipeline"), "m_CustomRenderPipeline"));
-        AddGlobalSettings(context, settings);
+        if (fields.TryGet(CustomPipeline, out Value? pipeline) && pipeline is ReferenceValue { IsNull: false })
+        {
+            settings.Add("DefaultRenderPipeline", pipeline);
+        }
+        if (fields.TryGet(GlobalSettingsMap, out Value? map) && map is ArrayValue { Items.Count: > 0 } pairs)
+        {
+            if (pairs.Items.Count > 1)
+            {
+                gaps.Add(GapCategories.UnsupportedLayout, $"{GlobalSettingsMap} names {pairs.Items.Count} render pipelines, the engine has one fixed global settings reference", file);
+            }
+            else if (pairs.Items[0] is ObjectValue pair && pair.TryGet("second", out Value? settingsReference) && settingsReference is ReferenceValue { IsNull: false })
+            {
+                settings.Add("GlobalSettings", settingsReference);
+            }
+        }
         return settings;
-    }
-
-    private static void AddGlobalSettings(DecodeContext context, ObjectValue settings)
-    {
-        const string source = "m_RenderPipelineGlobalSettingsMap";
-        if (context.Take(source) is not { } node)
-        {
-            return;
-        }
-        UnityYamlMapping map = YamlNodes.Mapping(node, source);
-        if (map.Entries.Count > 1)
-        {
-            context.Unsupported($"{source} names {map.Entries.Count} render pipelines, the engine has one fixed global settings reference");
-            return;
-        }
-        foreach (KeyValuePair<string, UnityYamlNode> entry in map.Entries)
-        {
-            AddPointer(settings, "GlobalSettings", context.Pointer(entry.Value, $"{source}.{entry.Key}"));
-        }
-    }
-
-    private static void AddPointer(ObjectValue settings, string field, Value pointer)
-    {
-        if (pointer is ReferenceValue { IsNull: false })
-        {
-            settings.Add(field, pointer);
-        }
     }
 }

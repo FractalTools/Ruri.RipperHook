@@ -8,10 +8,12 @@ internal static class JsonValueWriter
     private const int InlineFieldLimit = 4;
     private const string Indentation = "  ";
 
-    public static byte[] Write(Value root)
+    public static byte[] Write(Value root, string? origin = null)
     {
+        ReferenceLedger.Writing = origin;
         StringBuilder builder = new();
         Write(builder, root, 0);
+        ReferenceLedger.Writing = null;
         builder.Append('\n');
         return new UTF8Encoding(false).GetBytes(builder.ToString());
     }
@@ -133,6 +135,7 @@ internal static class JsonValueWriter
             builder.Append("null");
             return;
         }
+        ReferenceLedger.Produce(value);
         builder.Append('"').Append(value.Target.ToString("N", CultureInfo.InvariantCulture)).Append('"');
     }
 

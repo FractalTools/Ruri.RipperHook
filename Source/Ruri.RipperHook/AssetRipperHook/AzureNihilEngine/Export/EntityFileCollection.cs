@@ -5,6 +5,8 @@ using AssetRipper.Export.UnityProjects;
 using AssetRipper.IO.Files;
 using AssetRipper.Primitives;
 using AssetRipper.SourceGenerated.Classes.ClassID_1034;
+using AssetRipper.SourceGenerated.Classes.ClassID_43;
+using Ruri.RipperHook.AR;
 
 namespace Ruri.RipperHook.AzureNihilEngine;
 
@@ -12,6 +14,7 @@ internal sealed class EntityFileCollection : ExportCollection
 {
     private const string EntitiesKey = "entities";
     private const string ComponentsKey = "components";
+    private const string DisabledKey = "disabled";
     private const string MainObjectKey = "mainObjectFileID";
 
     private readonly IReadOnlyList<IUnityObjectBase> members;
@@ -65,9 +68,7 @@ internal sealed class EntityFileCollection : ExportCollection
         string path = yaml is null ? NewPath(projectDirectory, fileSystem) : fileSystem.Path.Join(projectDirectory, ConvertedPath(yaml.Entry));
         string description = yaml?.Entry.RelativePath ?? $"{members[0].ClassName} {Name}";
 
-        ObjectValue entities = yaml?.Nodes is { } nodes
-            ? new NodeEntityWriter(yaml, nodes, mapping, records, gaps).Write()
-            : MemberEntities(container, description);
+        ObjectValue entities = MemberEntities(container, description);
         if (entities.Count == 0)
         {
             return true;
@@ -76,7 +77,7 @@ internal sealed class EntityFileCollection : ExportCollection
         ObjectValue document = new();
         document.Add(EntitiesKey, entities);
         fileSystem.Directory.Create(fileSystem.Path.GetDirectoryName(path));
-        fileSystem.File.WriteAllBytes(path, JsonValueWriter.Write(document));
+        fileSystem.File.WriteAllBytes(path, JsonValueWriter.Write(document, path));
         if (yaml is null)
         {
             WriteMeta(container, path, fileSystem);
@@ -84,7 +85,6 @@ internal sealed class EntityFileCollection : ExportCollection
         else
         {
             yaml.Entry.ConvertedRelativePath = ConvertedPath(yaml.Entry);
-            yaml.Entry.OutputMeta = yaml.Nodes is { } placed ? NodeMeta.Of(yaml.Entry, placed.RootKey) : null;
         }
         return true;
     }
@@ -96,9 +96,10 @@ internal sealed class EntityFileCollection : ExportCollection
         foreach (IUnityObjectBase asset in members)
         {
             ObjectValue? components;
+            List<string> disabled = new();
             try
             {
-                components = builder.BuildComponents(asset, references, description);
+                components = builder.BuildComponents(asset, references, description, disabled);
             }
             catch (Exception exception)
             {
@@ -111,19 +112,32 @@ internal sealed class EntityFileCollection : ExportCollection
             }
             ObjectValue entity = new();
             entity.Add(ComponentsKey, components);
-            entities.Add(GetExportID(container, asset).ToString(CultureInfo.InvariantCulture), entity);
+            if (disabled.Count > 0)
+            {
+                entity.Add(DisabledKey, EngineValues.Texts(disabled));
+            }
+            long exportId = GetExportID(container, asset);
+            ReferenceLedger.Export(Guid.Parse(GUID.ToString()), exportId, ObjectGuid.IsMainByStride(exportId));
+            entities.Add(exportId.ToString(CultureInfo.InvariantCulture), entity);
         }
         return entities;
     }
 
-    private static Guid StableGuid(IUnityObjectBase main)
+    internal static Guid StableGuid(IUnityObjectBase main)
     {
-        return ObjectGuid.Derive(ObjectDomain.DerivedProduct, Guid.Empty, $"{main.Collection.Name}|{main.PathID.ToString(CultureInfo.InvariantCulture)}");
+        return ObjectGuid.Derive(ObjectDomain.DerivedProduct, Guid.Empty, IdentityOf(main));
+    }
+
+    private static string IdentityOf(IUnityObjectBase asset)
+    {
+        return asset is IMesh mesh && SeparatedMeshOrigin.TryGet(mesh, out SeparatedMeshOrigin? origin)
+            ? $"{IdentityOf(origin.CombinedMesh)}#{origin.SubMeshes}"
+            : $"{asset.Collection.Name}|{asset.PathID.ToString(CultureInfo.InvariantCulture)}";
     }
 
     private string ConvertedPath(ProjectEntry entry)
     {
-        string extension = NodeFileReader.IsNodeFile(entry) ? mapping.NodeExtensionOf(entry.RelativePath) : mapping.ExtensionOf(MainMember(entry).ClassName);
+        string extension = mapping.ExtensionOf(MainMember(entry).ClassName);
         return System.IO.Path.ChangeExtension(mapping.RelocatedPath(entry.RelativePath) ?? entry.RelativePath, extension);
     }
 

@@ -129,6 +129,10 @@ internal sealed class ReferenceValue : Value
 
     public string ComponentType { get; private init; } = string.Empty;
 
+    public string Origin { get; private init; } = string.Empty;
+
+    public string Detail { get; private init; } = string.Empty;
+
     public bool IsNull => Target == Guid.Empty;
 
     public static ReferenceValue To(Guid fileGuid, long fileId, bool isMain)
@@ -143,6 +147,11 @@ internal sealed class ReferenceValue : Value
 
     public ReferenceValue WithComponentType(string componentType)
     {
-        return new ReferenceValue(Target, FileId) { ComponentType = componentType };
+        return new ReferenceValue(Target, FileId) { ComponentType = componentType, Origin = Origin, Detail = Detail };
+    }
+
+    public ReferenceValue WithOrigin(string origin, string detail = "")
+    {
+        return new ReferenceValue(Target, FileId) { ComponentType = ComponentType, Origin = origin, Detail = detail.Length > 0 ? detail : Detail };
     }
 }

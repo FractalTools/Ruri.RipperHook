@@ -7,6 +7,11 @@ internal static class GapCategories
 {
     public const string UnmappedClass = "unmappedClasses";
     public const string UnmappedAction = "unmappedActions";
+    public const string UnmappedEventSlot = "unmappedEventSlots";
+    public const string DuplicateEventOwner = "duplicateEventOwners";
+    public const string CaseCollidingName = "caseCollidingNames";
+    public const string NameValues = "distinctNameValues";
+    public const string SkinnedMeshCensus = "skinnedMeshCensus";
     public const string NoEngineType = "noEngineType";
     public const string UnresolvedClass = "unresolvedClasses";
     public const string UnresolvedScript = "unresolvedScripts";
@@ -14,6 +19,7 @@ internal static class GapCategories
     public const string ShapeMismatch = "shapeMismatches";
     public const string DanglingReference = "danglingReferences";
     public const string UnconvertedReference = "referencesToUnconvertedAssets";
+    public const string UnresolvedReference = "unresolvedReferences";
     public const string DuplicateComponent = "duplicateComponents";
     public const string UnmappedImporter = "unmappedImporters";
     public const string UnreadableFile = "unreadableFiles";
@@ -27,24 +33,24 @@ internal sealed class GapReport
 {
     public const string FileName = "AzureNihilEngineGapReport.json";
 
-    private const int SampleLimit = 100;
+    private const int SampleLimit = 25;
 
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, int>> counts = new(StringComparer.Ordinal);
-    private readonly ConcurrentDictionary<string, ConcurrentQueue<string>> samples = new(StringComparer.Ordinal);
+    private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, ConcurrentQueue<string>>> samples = new(StringComparer.Ordinal);
 
     public string ProjectName { get; set; } = string.Empty;
 
     public string ProjectVersion { get; set; } = string.Empty;
 
-    public void Add(string category, string key, string? sample = null)
+    public void Add(string category, string key, string? sample = null, int count = 1)
     {
         ConcurrentDictionary<string, int> bucket = counts.GetOrAdd(category, static _ => new ConcurrentDictionary<string, int>(StringComparer.Ordinal));
-        bucket.AddOrUpdate(key, 1, static (_, count) => count + 1);
+        bucket.AddOrUpdate(key, count, (_, existing) => existing + count);
         if (sample is null)
         {
             return;
         }
-        ConcurrentQueue<string> queue = samples.GetOrAdd(category, static _ => new ConcurrentQueue<string>());
+        ConcurrentQueue<string> queue = samples.GetOrAdd(category, static _ => new ConcurrentDictionary<string, ConcurrentQueue<string>>(StringComparer.Ordinal)).GetOrAdd(key, static _ => new ConcurrentQueue<string>());
         if (queue.Count < SampleLimit)
         {
             queue.Enqueue(sample);
@@ -74,12 +80,17 @@ internal sealed class GapReport
             section.Add("total", ScalarValue.FromInteger(total));
             section.Add("distinct", ScalarValue.FromInteger(bucket.Count));
             section.Add("counts", bucket);
-            if (samples.TryGetValue(category, out ConcurrentQueue<string>? queue))
+            if (samples.TryGetValue(category, out ConcurrentDictionary<string, ConcurrentQueue<string>>? byKey))
             {
-                ArrayValue examples = new();
-                foreach (string sample in queue)
+                ObjectValue examples = new();
+                foreach (KeyValuePair<string, ConcurrentQueue<string>> entry in byKey.OrderBy(static pair => pair.Key, StringComparer.Ordinal))
                 {
-                    examples.Items.Add(ScalarValue.FromText(sample));
+                    ArrayValue list = new();
+                    foreach (string sample in entry.Value)
+                    {
+                        list.Items.Add(ScalarValue.FromText(sample));
+                    }
+                    examples.Add(entry.Key, list);
                 }
                 section.Add("samples", examples);
             }

@@ -345,12 +345,6 @@ internal static class UnityProjectReader
             return;
         }
 
-        if (NodeFileReader.IsNodeFile(entry))
-        {
-            NodeFileReader.Read(collection, documents, index, version, gaps);
-            return;
-        }
-
         YamlStructureFiller filler = new(mapping, index, resolver, gaps, version, collection);
         foreach (UnityYamlDocument document in documents)
         {

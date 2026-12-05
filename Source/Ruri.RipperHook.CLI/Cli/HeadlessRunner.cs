@@ -355,6 +355,11 @@ internal static class HeadlessRunner
             }
             else if (Directory.Exists(raw))
             {
+                if (PlayerOf(raw) is { } player)
+                {
+                    result.Add(player);
+                    continue;
+                }
                 result.AddRange(Directory.GetFiles(raw));
                 result.AddRange(Directory.GetDirectories(raw));
             }
@@ -364,6 +369,22 @@ internal static class HeadlessRunner
             }
         }
         return result.ToArray();
+    }
+
+    private const string DataFolderSuffix = "_Data";
+    private const string PlayerExtension = ".exe";
+
+    private static string? PlayerOf(string folder)
+    {
+        string full = Path.GetFullPath(folder).TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        if (!string.Equals(Ruri.RipperHook.BlenderBridge.Install.InstallProbe.RootOf(full), full, StringComparison.OrdinalIgnoreCase)
+            || Ruri.RipperHook.BlenderBridge.Install.InstallProbe.Project(full) is not { } identity)
+        {
+            return null;
+        }
+        string data = identity.DataFolder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
+        string executable = data.EndsWith(DataFolderSuffix, StringComparison.Ordinal) ? data[..^DataFolderSuffix.Length] + PlayerExtension : string.Empty;
+        return File.Exists(executable) ? executable : data;
     }
 
     private static HashSet<int> ResolveTypes(string[] typeNames)

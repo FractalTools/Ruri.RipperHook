@@ -119,6 +119,12 @@
 		<EmbeddedResource Include="AssetRipperHook\AzureNihilEngine\Mapping\AzureNihilEngineMapping.json">
 			<LogicalName>AzureNihilEngineMapping.json</LogicalName>
 		</EmbeddedResource>
+		<EmbeddedResource Include="AssetRipperHook\AzureNihilEngine\Mapping\AzureNihilEngineBuiltins.json">
+			<LogicalName>AzureNihilEngineBuiltins.json</LogicalName>
+		</EmbeddedResource>
+		<EmbeddedResource Include="AssetRipperHook\AzureNihilEngine\Mapping\AzureNihilEngineMaterials.json">
+			<LogicalName>AzureNihilEngineMaterials.json</LogicalName>
+		</EmbeddedResource>
 	</ItemGroup>
 
 	<!-- Which material property is which surface input, for Unity's own standard-shader

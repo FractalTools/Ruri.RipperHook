@@ -16,6 +16,12 @@ internal sealed class ReferenceResolver(IExportContainer container, AzureNihilEn
 
     public Value Resolve(AssetCollection origin, int fileIndex, long pathId, Type targetType, string where)
     {
+        Value value = Locate(origin, fileIndex, pathId, targetType, where);
+        return value is ReferenceValue { IsNull: false } reference ? reference.WithOrigin(where) : value;
+    }
+
+    private Value Locate(AssetCollection origin, int fileIndex, long pathId, Type targetType, string where)
+    {
         if (pathId == 0)
         {
             return ReferenceValue.Null;
@@ -45,7 +51,7 @@ internal sealed class ReferenceResolver(IExportContainer container, AzureNihilEn
         }
         MetaPtr missing = MetaPtr.CreateMissingReference(ClassIdOf(targetType), container.ToExportType(targetType));
         gaps.Add(GapCategories.DanglingReference, targetType.Name, $"{where} -> missing {targetType.Name} ({fileIndex}:{pathId})");
-        return ReferenceValue.To(missing.GUID.ToString(), missing.FileID, ObjectGuid.IsMainByStride(missing.FileID));
+        return ReferenceValue.To(missing.GUID.ToString(), missing.FileID, ObjectGuid.IsMainByStride(missing.FileID)).WithOrigin(where, $"missing {targetType.Name} ({fileIndex}:{pathId})");
     }
 
     private ReferenceValue ResolveAsset(IUnityObjectBase target, long pathId, string where)
@@ -66,17 +72,14 @@ internal sealed class ReferenceResolver(IExportContainer container, AzureNihilEn
         {
             return Local(pointer.FileID);
         }
-        if (pointer.GUID == UnityGuid.MissingReference)
+        if (pointer.GUID == UnityGuid.MissingReference && target.Collection is UnityYamlAssetCollection yaml)
         {
-            if (target.Collection is UnityYamlAssetCollection yaml)
-            {
-                gaps.Add(GapCategories.UnconvertedReference, target.ClassName, $"{where} -> {yaml.Entry.RelativePath}");
-                return ReferenceValue.To(yaml.Entry.Guid, pathId, yaml.Entry.IsMain(pathId));
-            }
-            gaps.Add(GapCategories.DanglingReference, target.ClassName, $"{where} -> unexported {target.ClassName}");
+            gaps.Add(GapCategories.UnconvertedReference, target.ClassName, $"{where} -> {yaml.Entry.RelativePath}");
+            return ReferenceValue.To(yaml.Entry.Guid, pathId, yaml.Entry.IsMain(pathId));
         }
         bool isMain = target.Collection is UnityYamlAssetCollection owner ? owner.Entry.IsMain(pointer.FileID) : ObjectGuid.IsMainByStride(pointer.FileID);
-        return ReferenceValue.To(pointer.GUID.ToString(), pointer.FileID, isMain);
+        ReferenceValue result = ReferenceValue.To(pointer.GUID.ToString(), pointer.FileID, isMain);
+        return pointer.GUID == UnityGuid.MissingReference ? result.WithOrigin(where, $"unexported {target.ClassName} {target.Collection.Name}:{target.PathID} {target.GetBestName()}") : result;
     }
 
     private static int ClassIdOf(Type type)

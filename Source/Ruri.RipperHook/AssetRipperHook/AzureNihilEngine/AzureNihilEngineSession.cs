@@ -65,6 +65,9 @@ public static class AzureNihilEngineSession
             types = NewTypes();
             records = null;
             gaps = new GapReport();
+            ReferenceLedger.Reset();
+            NameCaseGuard.Reset();
+            SkinnedMeshCensus.Reset();
         }
     }
 

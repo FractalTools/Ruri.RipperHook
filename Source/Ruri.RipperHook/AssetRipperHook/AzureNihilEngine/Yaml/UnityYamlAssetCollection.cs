@@ -88,8 +88,6 @@ internal sealed class UnityYamlAssetCollection : VirtualAssetCollection
 
     public Dictionary<long, UnityYamlMapping> Bodies { get; } = new();
 
-    public NodeFile? Nodes { get; set; }
-
     public int ReferenceType => Entry.Kind == ProjectFileKind.YamlAsset ? SerializedReferenceType : ImportedReferenceType;
 
     public void Add(IUnityObjectBase asset) => AddAsset(asset);
@@ -111,10 +109,6 @@ internal sealed class UnityYamlAssetCollection : VirtualAssetCollection
 
     public ReferenceValue Reference(long fileId, RecordTable records)
     {
-        if (Nodes is { } nodes)
-        {
-            return nodes.Reference(Entry.Guid, fileId);
-        }
         ReferenceValue reference = ReferenceValue.To(Entry.Guid, fileId, Entry.IsMain(fileId));
         return TryGetAsset(SelfFileIndex, fileId, out IUnityObjectBase? asset) ? reference.WithComponentType(records.ComponentTypeOf(asset)) : reference;
     }

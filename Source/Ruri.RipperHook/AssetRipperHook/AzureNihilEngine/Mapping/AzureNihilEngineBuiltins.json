@@ -1,0 +1,972 @@
+{
+ "format": 2,
+ "classes": [
+  {
+   "class": "BoxCollider",
+   "component": "Ruri.ComponentSpace.ColliderConstructorComponent",
+   "alwaysEnabled": true,
+   "fields": {
+    "kind": {
+     "const": 0
+    },
+    "center": {
+     "from": "m_Center"
+    },
+    "size": {
+     "from": "m_Size"
+    }
+   },
+   "extra": [
+    {
+     "component": "Ruri.ComponentSpace.ColliderSettingsComponent",
+     "fields": {
+      "enabled": {
+       "enabled": true
+      },
+      "isTrigger": {
+       "from": "m_IsTrigger"
+      },
+      "gameObjectLayer": {
+       "from": "$GameObject.m_Layer"
+      }
+     }
+    }
+   ],
+   "ignore": [
+    "m_Material"
+   ]
+  },
+  {
+   "class": "SphereCollider",
+   "component": "Ruri.ComponentSpace.ColliderConstructorComponent",
+   "alwaysEnabled": true,
+   "fields": {
+    "kind": {
+     "const": 1
+    },
+    "center": {
+     "from": "m_Center"
+    },
+    "radius": {
+     "from": "m_Radius"
+    }
+   },
+   "extra": [
+    {
+     "component": "Ruri.ComponentSpace.ColliderSettingsComponent",
+     "fields": {
+      "enabled": {
+       "enabled": true
+      },
+      "isTrigger": {
+       "from": "m_IsTrigger"
+      },
+      "gameObjectLayer": {
+       "from": "$GameObject.m_Layer"
+      }
+     }
+    }
+   ],
+   "ignore": [
+    "m_Material"
+   ]
+  },
+  {
+   "class": "CapsuleCollider",
+   "component": "Ruri.ComponentSpace.ColliderConstructorComponent",
+   "alwaysEnabled": true,
+   "fields": {
+    "kind": {
+     "const": 2
+    },
+    "center": {
+     "from": "m_Center"
+    },
+    "radius": {
+     "from": "m_Radius"
+    },
+    "height": {
+     "from": "m_Height"
+    },
+    "direction": {
+     "from": "m_Direction"
+    }
+   },
+   "extra": [
+    {
+     "component": "Ruri.ComponentSpace.ColliderSettingsComponent",
+     "fields": {
+      "enabled": {
+       "enabled": true
+      },
+      "isTrigger": {
+       "from": "m_IsTrigger"
+      },
+      "gameObjectLayer": {
+       "from": "$GameObject.m_Layer"
+      }
+     }
+    }
+   ],
+   "ignore": [
+    "m_Material"
+   ]
+  },
+  {
+   "class": "MeshCollider",
+   "component": "Ruri.ComponentSpace.ColliderConstructorComponent",
+   "alwaysEnabled": true,
+   "fields": {
+    "kind": {
+     "from": "m_Convex",
+     "map": {
+      "0": 3,
+      "1": 4
+     }
+    }
+   },
+   "extra": [
+    {
+     "component": "Ruri.ComponentSpace.ColliderSettingsComponent",
+     "fields": {
+      "enabled": {
+       "enabled": true
+      },
+      "isTrigger": {
+       "from": "m_IsTrigger"
+      },
+      "gameObjectLayer": {
+       "from": "$GameObject.m_Layer"
+      }
+     }
+    },
+    {
+     "component": "Ruri.ComponentSpace.ColliderMeshReferenceComponent",
+     "fields": {
+      "mesh": {
+       "from": "m_Mesh"
+      }
+     }
+    }
+   ],
+   "ignore": [
+    "m_Material",
+    "m_CookingOptions"
+   ]
+  },
+  {
+   "class": "AudioListener",
+   "component": "Ruri.ComponentSpace.AudioListenerRecordComponent"
+  },
+  {
+   "class": "AudioSource",
+   "component": "Ruri.ComponentSpace.AudioSourceRecordComponent",
+   "fields": {
+    "audioClip": {
+     "from": "m_audioClip"
+    },
+    "outputAudioMixerGroup": {
+     "from": "OutputAudioMixerGroup"
+    },
+    "volume": {
+     "from": "m_Volume"
+    },
+    "pitch": {
+     "from": "m_Pitch"
+    },
+    "loop": {
+     "from": "Loop"
+    },
+    "mute": {
+     "from": "Mute"
+    },
+    "playOnAwake": {
+     "from": "m_PlayOnAwake"
+    },
+    "priority": {
+     "from": "Priority"
+    },
+    "dopplerLevel": {
+     "from": "DopplerLevel"
+    },
+    "minDistance": {
+     "from": "MinDistance"
+    },
+    "maxDistance": {
+     "from": "MaxDistance"
+    },
+    "rolloffMode": {
+     "from": "rolloffMode"
+    },
+    "rolloffCustomCurve": {
+     "from": "rolloffCustomCurve"
+    },
+    "panLevelCustomCurve": {
+     "from": "panLevelCustomCurve"
+    }
+   },
+   "buffers": [
+    {
+     "member": "rolloffCustomCurve.m_Curve",
+     "element": "Ruri.ComponentSpace.AudioCurveKeyComponent",
+     "slot": "RolloffCustomCurve"
+    },
+    {
+     "member": "panLevelCustomCurve.m_Curve",
+     "element": "Ruri.ComponentSpace.AudioCurveKeyComponent",
+     "slot": "PanLevelCustomCurve"
+    }
+   ]
+  },
+  {
+   "class": "NavMeshAgent",
+   "component": "Ruri.ComponentSpace.NavMeshAgentRecordComponent",
+   "fields": {
+    "agentTypeID": {
+     "from": "m_AgentTypeID"
+    },
+    "radius": {
+     "from": "m_Radius"
+    },
+    "speed": {
+     "from": "m_Speed"
+    },
+    "acceleration": {
+     "from": "m_Acceleration"
+    },
+    "avoidancePriority": {
+     "from": "avoidancePriority"
+    },
+    "angularSpeed": {
+     "from": "m_AngularSpeed"
+    },
+    "stoppingDistance": {
+     "from": "m_StoppingDistance"
+    },
+    "autoTraverseOffMeshLink": {
+     "from": "m_AutoTraverseOffMeshLink"
+    },
+    "autoBraking": {
+     "from": "m_AutoBraking"
+    },
+    "autoRepath": {
+     "from": "m_AutoRepath"
+    },
+    "height": {
+     "from": "m_Height"
+    },
+    "baseOffset": {
+     "from": "m_BaseOffset"
+    },
+    "walkableMask": {
+     "from": "m_WalkableMask"
+    },
+    "obstacleAvoidanceType": {
+     "from": "m_ObstacleAvoidanceType"
+    }
+   }
+  },
+  {
+   "class": "NavMeshObstacle",
+   "component": "Ruri.ComponentSpace.NavMeshObstacleRecordComponent",
+   "fields": {
+    "shape": {
+     "from": "m_Shape"
+    },
+    "extents": {
+     "from": "m_Extents"
+    },
+    "center": {
+     "from": "m_Center"
+    },
+    "moveThreshold": {
+     "from": "m_MoveThreshold"
+    },
+    "carve": {
+     "from": "m_Carve"
+    },
+    "carveOnlyStationary": {
+     "from": "m_CarveOnlyStationary"
+    },
+    "timeToStationary": {
+     "from": "m_TimeToStationary"
+    }
+   }
+  },
+  {
+   "class": "Light",
+   "component": "Ruri.ComponentSpace.LightRenderDataComponent",
+   "fields": {
+    "color": {
+     "object": {
+      "x": {
+       "from": "m_Color.r"
+      },
+      "y": {
+       "from": "m_Color.g"
+      },
+      "z": {
+       "from": "m_Color.b"
+      },
+      "w": {
+       "from": "m_Color.a"
+      }
+     }
+    },
+    "intensity": {
+     "from": "m_Intensity"
+    },
+    "colorTemperature": {
+     "from": "m_ColorTemperature"
+    },
+    "useColorTemperature": {
+     "from": "m_UseColorTemperature"
+    }
+   },
+   "extra": [
+    {
+     "component": "Ruri.ComponentSpace.LightSharedDataComponent",
+     "fields": {
+      "type": {
+       "from": "m_Type",
+       "map": {
+        "0": 2,
+        "1": 0,
+        "2": 1,
+        "3": 3
+       }
+      },
+      "specularIntensity": {
+       "const": 1
+      },
+      "range": {
+       "from": "m_Range"
+      },
+      "spotAngle": {
+       "from": "m_SpotAngle"
+      },
+      "innerSpotAngle": {
+       "from": "m_InnerSpotAngle"
+      },
+      "shadowType": {
+       "from": "m_Shadows.m_Type",
+       "map": {
+        "0": 0,
+        "1": 1,
+        "2": 1
+       }
+      },
+      "shadowStrength": {
+       "from": "m_Shadows.m_Strength"
+      },
+      "shadowNearPlane": {
+       "from": "m_Shadows.m_NearPlane"
+      },
+      "falloffExponent": {
+       "const": -1
+      }
+     }
+    }
+   ]
+  }
+ ],
+ "structs": {
+  "Ruri.ComponentSpace.AudioCurveKeyComponent": {
+   "assembly": "Ruri.Engine.AudioPlayback",
+   "enableable": false,
+   "fields": [
+    {
+     "name": "member",
+     "type": "HashedName",
+     "kind": "MemberKey"
+    },
+    {
+     "name": "time",
+     "type": "Single",
+     "kind": "Number",
+     "member": "time"
+    },
+    {
+     "name": "value",
+     "type": "Single",
+     "kind": "Number",
+     "member": "value"
+    },
+    {
+     "name": "inSlope",
+     "type": "Single",
+     "kind": "Number",
+     "member": "inSlope"
+    },
+    {
+     "name": "outSlope",
+     "type": "Single",
+     "kind": "Number",
+     "member": "outSlope"
+    },
+    {
+     "name": "inWeight",
+     "type": "Single",
+     "kind": "Number",
+     "member": "inWeight"
+    },
+    {
+     "name": "outWeight",
+     "type": "Single",
+     "kind": "Number",
+     "member": "outWeight"
+    },
+    {
+     "name": "weightedMode",
+     "type": "Int32",
+     "kind": "Integer",
+     "member": "weightedMode"
+    }
+   ]
+  },
+  "Ruri.ComponentSpace.AudioSourceRecordComponent": {
+   "assembly": "Ruri.Engine.AudioPlayback",
+   "enableable": false,
+   "fields": [
+    {
+     "name": "audioClip",
+     "type": "Guid",
+     "kind": "AssetReference"
+    },
+    {
+     "name": "outputAudioMixerGroup",
+     "type": "Guid",
+     "kind": "AssetReference"
+    },
+    {
+     "name": "volume",
+     "type": "Single",
+     "kind": "Number"
+    },
+    {
+     "name": "pitch",
+     "type": "Single",
+     "kind": "Number"
+    },
+    {
+     "name": "loop",
+     "type": "Boolean",
+     "kind": "Boolean"
+    },
+    {
+     "name": "mute",
+     "type": "Boolean",
+     "kind": "Boolean"
+    },
+    {
+     "name": "playOnAwake",
+     "type": "Boolean",
+     "kind": "Boolean"
+    },
+    {
+     "name": "priority",
+     "type": "Int32",
+     "kind": "Integer"
+    },
+    {
+     "name": "dopplerLevel",
+     "type": "Single",
+     "kind": "Number"
+    },
+    {
+     "name": "minDistance",
+     "type": "Single",
+     "kind": "Number"
+    },
+    {
+     "name": "maxDistance",
+     "type": "Single",
+     "kind": "Number"
+    },
+    {
+     "name": "rolloffMode",
+     "type": "Byte",
+     "kind": "Enumeration"
+    },
+    {
+     "name": "rolloffCustomCurve",
+     "type": "AudioCurveSettings",
+     "kind": "Structure",
+     "struct": "Ruri.ComponentSpace.AudioCurveSettings"
+    },
+    {
+     "name": "panLevelCustomCurve",
+     "type": "AudioCurveSettings",
+     "kind": "Structure",
+     "struct": "Ruri.ComponentSpace.AudioCurveSettings"
+    }
+   ]
+  },
+  "Ruri.ComponentSpace.AudioCurveSettings": {
+   "assembly": "Ruri.Engine.AudioPlayback",
+   "enableable": false,
+   "fields": [
+    {
+     "name": "preInfinity",
+     "type": "Int32",
+     "kind": "Integer",
+     "member": "m_PreInfinity"
+    },
+    {
+     "name": "postInfinity",
+     "type": "Int32",
+     "kind": "Integer",
+     "member": "m_PostInfinity"
+    },
+    {
+     "name": "rotationOrder",
+     "type": "Int32",
+     "kind": "Integer",
+     "member": "m_RotationOrder"
+    }
+   ]
+  },
+  "Ruri.ComponentSpace.AudioListenerRecordComponent": {
+   "assembly": "Ruri.Engine.AudioPlayback",
+   "enableable": true,
+   "fields": []
+  },
+  "Ruri.ComponentSpace.ColliderConstructorComponent": {
+   "assembly": "Ruri.Engine.Scenes",
+   "enableable": false,
+   "fields": [
+    {
+     "name": "kind",
+     "type": "Int32",
+     "kind": "Enumeration"
+    },
+    {
+     "name": "center",
+     "type": "Vector3",
+     "kind": "Structure",
+     "struct": "System.Numerics.Vector3"
+    },
+    {
+     "name": "size",
+     "type": "Vector3",
+     "kind": "Structure",
+     "struct": "System.Numerics.Vector3"
+    },
+    {
+     "name": "radius",
+     "type": "Single",
+     "kind": "Number"
+    },
+    {
+     "name": "height",
+     "type": "Single",
+     "kind": "Number"
+    },
+    {
+     "name": "direction",
+     "type": "Int32",
+     "kind": "Integer"
+    }
+   ]
+  },
+  "System.Numerics.Vector3": {
+   "assembly": "System.Private.CoreLib",
+   "enableable": false,
+   "fields": [
+    {
+     "name": "X",
+     "type": "Single",
+     "kind": "Number",
+     "member": "x"
+    },
+    {
+     "name": "Y",
+     "type": "Single",
+     "kind": "Number",
+     "member": "y"
+    },
+    {
+     "name": "Z",
+     "type": "Single",
+     "kind": "Number",
+     "member": "z"
+    }
+   ]
+  },
+  "Ruri.ComponentSpace.ColliderMeshReferenceComponent": {
+   "assembly": "Ruri.Engine.Scenes",
+   "enableable": false,
+   "fields": [
+    {
+     "name": "mesh",
+     "type": "Guid",
+     "kind": "AssetReference"
+    }
+   ]
+  },
+  "Ruri.ComponentSpace.ColliderSettingsComponent": {
+   "assembly": "Ruri.Engine.Scenes",
+   "enableable": false,
+   "fields": [
+    {
+     "name": "enabled",
+     "type": "Boolean",
+     "kind": "Boolean"
+    },
+    {
+     "name": "isTrigger",
+     "type": "Boolean",
+     "kind": "Boolean"
+    },
+    {
+     "name": "gameObjectLayer",
+     "type": "Int32",
+     "kind": "Integer"
+    }
+   ]
+  },
+  "Ruri.ComponentSpace.LightRenderDataComponent": {
+   "assembly": "Ruri.Engine.Scenes",
+   "enableable": true,
+   "fields": [
+    {
+     "name": "color",
+     "type": "Vector4",
+     "kind": "Structure",
+     "struct": "System.Numerics.Vector4"
+    },
+    {
+     "name": "intensity",
+     "type": "Single",
+     "kind": "Number"
+    },
+    {
+     "name": "colorTemperature",
+     "type": "Single",
+     "kind": "Number"
+    },
+    {
+     "name": "useColorTemperature",
+     "type": "Boolean",
+     "kind": "Boolean"
+    }
+   ]
+  },
+  "System.Numerics.Vector4": {
+   "assembly": "System.Private.CoreLib",
+   "enableable": false,
+   "fields": [
+    {
+     "name": "X",
+     "type": "Single",
+     "kind": "Number",
+     "member": "x"
+    },
+    {
+     "name": "Y",
+     "type": "Single",
+     "kind": "Number",
+     "member": "y"
+    },
+    {
+     "name": "Z",
+     "type": "Single",
+     "kind": "Number",
+     "member": "z"
+    },
+    {
+     "name": "W",
+     "type": "Single",
+     "kind": "Number",
+     "member": "w"
+    }
+   ]
+  },
+  "Ruri.ComponentSpace.LightSharedDataComponent": {
+   "assembly": "Ruri.Engine.Scenes",
+   "enableable": false,
+   "fields": [
+    {
+     "name": "type",
+     "type": "Byte",
+     "kind": "Enumeration"
+    },
+    {
+     "name": "specularIntensity",
+     "type": "Single",
+     "kind": "Number"
+    },
+    {
+     "name": "range",
+     "type": "Single",
+     "kind": "Number"
+    },
+    {
+     "name": "spotAngle",
+     "type": "Single",
+     "kind": "Number"
+    },
+    {
+     "name": "innerSpotAngle",
+     "type": "Single",
+     "kind": "Number"
+    },
+    {
+     "name": "isSunSource",
+     "type": "Boolean",
+     "kind": "Boolean"
+    },
+    {
+     "name": "shadowOnly",
+     "type": "Boolean",
+     "kind": "Boolean"
+    },
+    {
+     "name": "cullingBoxEnabled",
+     "type": "Boolean",
+     "kind": "Boolean"
+    },
+    {
+     "name": "useCullingDistance",
+     "type": "Boolean",
+     "kind": "Boolean"
+    },
+    {
+     "name": "cullingBoxPosition",
+     "type": "Vector3",
+     "kind": "Structure",
+     "struct": "System.Numerics.Vector3"
+    },
+    {
+     "name": "cullingBoxHalfExtents",
+     "type": "Vector3",
+     "kind": "Structure",
+     "struct": "System.Numerics.Vector3"
+    },
+    {
+     "name": "cullingBoxOrientation",
+     "type": "Vector3",
+     "kind": "Structure",
+     "struct": "System.Numerics.Vector3"
+    },
+    {
+     "name": "cullingBoxFalloffThreshold",
+     "type": "Single",
+     "kind": "Number"
+    },
+    {
+     "name": "length",
+     "type": "Single",
+     "kind": "Number"
+    },
+    {
+     "name": "softSourceRadius",
+     "type": "Single",
+     "kind": "Number"
+    },
+    {
+     "name": "cullingDistance",
+     "type": "Single",
+     "kind": "Number"
+    },
+    {
+     "name": "falloffDistance",
+     "type": "Single",
+     "kind": "Number"
+    },
+    {
+     "name": "shadowType",
+     "type": "Int32",
+     "kind": "Integer"
+    },
+    {
+     "name": "shadowStrength",
+     "type": "Single",
+     "kind": "Number"
+    },
+    {
+     "name": "shadowNearPlane",
+     "type": "Single",
+     "kind": "Number"
+    },
+    {
+     "name": "shadowGuardAngle",
+     "type": "Single",
+     "kind": "Number"
+    },
+    {
+     "name": "useFarDistanceShow",
+     "type": "Boolean",
+     "kind": "Boolean"
+    },
+    {
+     "name": "farDistanceShowDistance",
+     "type": "Single",
+     "kind": "Number"
+    },
+    {
+     "name": "farDistanceShowFalloffDistance",
+     "type": "Single",
+     "kind": "Number"
+    },
+    {
+     "name": "nonPhotorealisticData",
+     "type": "Vector4",
+     "kind": "Structure",
+     "struct": "System.Numerics.Vector4"
+    },
+    {
+     "name": "nonPhotorealisticType",
+     "type": "Int32",
+     "kind": "Integer"
+    },
+    {
+     "name": "characterOnly",
+     "type": "Boolean",
+     "kind": "Boolean"
+    },
+    {
+     "name": "volumetricScattering",
+     "type": "Single",
+     "kind": "Number"
+    },
+    {
+     "name": "falloffExponent",
+     "type": "Single",
+     "kind": "Number"
+    }
+   ]
+  },
+  "Ruri.ComponentSpace.NavMeshAgentRecordComponent": {
+   "assembly": "Ruri.Engine.Navigation",
+   "enableable": true,
+   "fields": [
+    {
+     "name": "agentTypeID",
+     "type": "Int32",
+     "kind": "Integer"
+    },
+    {
+     "name": "radius",
+     "type": "Single",
+     "kind": "Number"
+    },
+    {
+     "name": "speed",
+     "type": "Single",
+     "kind": "Number"
+    },
+    {
+     "name": "acceleration",
+     "type": "Single",
+     "kind": "Number"
+    },
+    {
+     "name": "avoidancePriority",
+     "type": "Int32",
+     "kind": "Integer"
+    },
+    {
+     "name": "angularSpeed",
+     "type": "Single",
+     "kind": "Number"
+    },
+    {
+     "name": "stoppingDistance",
+     "type": "Single",
+     "kind": "Number"
+    },
+    {
+     "name": "autoTraverseOffMeshLink",
+     "type": "Boolean",
+     "kind": "Boolean"
+    },
+    {
+     "name": "autoBraking",
+     "type": "Boolean",
+     "kind": "Boolean"
+    },
+    {
+     "name": "autoRepath",
+     "type": "Boolean",
+     "kind": "Boolean"
+    },
+    {
+     "name": "height",
+     "type": "Single",
+     "kind": "Number"
+    },
+    {
+     "name": "baseOffset",
+     "type": "Single",
+     "kind": "Number"
+    },
+    {
+     "name": "walkableMask",
+     "type": "Int64",
+     "kind": "Integer"
+    },
+    {
+     "name": "obstacleAvoidanceType",
+     "type": "Int32",
+     "kind": "Integer"
+    }
+   ]
+  },
+  "Ruri.ComponentSpace.NavMeshObstacleRecordComponent": {
+   "assembly": "Ruri.Engine.Navigation",
+   "enableable": true,
+   "fields": [
+    {
+     "name": "shape",
+     "type": "Int32",
+     "kind": "Integer"
+    },
+    {
+     "name": "extents",
+     "type": "Vector3",
+     "kind": "Structure",
+     "struct": "System.Numerics.Vector3"
+    },
+    {
+     "name": "center",
+     "type": "Vector3",
+     "kind": "Structure",
+     "struct": "System.Numerics.Vector3"
+    },
+    {
+     "name": "moveThreshold",
+     "type": "Single",
+     "kind": "Number"
+    },
+    {
+     "name": "carve",
+     "type": "Boolean",
+     "kind": "Boolean"
+    },
+    {
+     "name": "carveOnlyStationary",
+     "type": "Boolean",
+     "kind": "Boolean"
+    },
+    {
+     "name": "timeToStationary",
+     "type": "Single",
+     "kind": "Number"
+    }
+   ]
+  },
+  "Ruri.Utils.LayerMaskData": {
+   "assembly": "Ruri.Engine.Physics",
+   "enableable": false,
+   "fields": [
+    {
+     "name": "bits",
+     "type": "Int32",
+     "kind": "Integer",
+     "member": "m_Bits"
+    }
+   ]
+  }
+ }
+}

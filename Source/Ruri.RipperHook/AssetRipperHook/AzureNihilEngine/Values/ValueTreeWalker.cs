@@ -11,6 +11,8 @@ internal sealed class ValueTreeWalker(AssetCollection collection, ReferenceResol
 {
     private const string FirstName = "first";
     private const string SecondName = "second";
+    private const string PersistentCallsKey = "m_PersistentCalls";
+    private const string CallsKey = "m_Calls";
 
     private readonly Stack<Frame> frames = new();
 
@@ -130,7 +132,35 @@ internal sealed class ValueTreeWalker(AssetCollection collection, ReferenceResol
     private void Complete()
     {
         Frame frame = frames.Pop();
-        Add(frame.Container);
+        Add(frame.Container is ObjectValue entity && IsUnityEvent(entity) ? Stripped(entity) : frame.Container);
+    }
+
+    private static bool IsUnityEvent(ObjectValue value)
+    {
+        return value.Fields is [{ Key: PersistentCallsKey, Value: ObjectValue { Fields: [{ Key: CallsKey }] } }];
+    }
+
+    private static Value Stripped(Value value)
+    {
+        switch (value)
+        {
+            case ObjectValue entity:
+                ObjectValue result = new();
+                foreach (KeyValuePair<string, Value> field in entity.Fields)
+                {
+                    result.Add(AzureNihilEngineSession.Mapping.StripPrefix(field.Key), Stripped(field.Value));
+                }
+                return result;
+            case ArrayValue array:
+                ArrayValue items = new();
+                foreach (Value item in array.Items)
+                {
+                    items.Items.Add(Stripped(item));
+                }
+                return items;
+            default:
+                return value;
+        }
     }
 
     private sealed class Frame(Value container)

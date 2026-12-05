@@ -113,6 +113,7 @@ internal static class Program
         {
             AzureNihilEngineSession.Configure(opts.AzureNihilEngineMapping, opts.AzureNihilEngineGapReport, opts.AzureNihilEngineTypes, opts.AzureNihilEnginePackages);
             config.EnabledHooks.Add("AzureNihilEngine");
+            config.EnabledHooks.Add("StaticMeshSeparation");
             if (unityProject)
             {
                 config.EnabledHooks.Add("UnityYamlProject");

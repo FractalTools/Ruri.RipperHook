@@ -1,29 +1,38 @@
 using System.Globalization;
 using System.Text;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 
 namespace Ruri.RipperHook.AzureNihilEngine;
 
 internal sealed class RecordConverter(RecordTable table, AzureNihilEngineMapping mapping, GapReport gaps, string file)
 {
+    private const char SiblingPrefix = '$';
     private const string PersistentCallsMember = "PersistentCalls";
     private const string CallsMember = "Calls";
     private const string ModeMember = "Mode";
-    private const string EnabledKey = "$enabled";
     private const string ValueMember = "Value";
     private const string AssetMember = "assetId";
     private const string EntityMember = "entity";
     private const string ComponentTypeMember = "componentType";
-    private const ulong FnvOffsetBasis = 14695981039346656037UL;
-    private const ulong FnvPrime = 1099511628211UL;
+    private static readonly Regex IndexMark = new(@"\[\d+\]", RegexOptions.CultureInvariant);
+    private static readonly Regex EmptyMark = new(@"\[\]", RegexOptions.CultureInvariant);
+    private static readonly Regex Placeholder = new(@"\{(\w+)\}", RegexOptions.CultureInvariant);
+    private const string TextHashUnion = "(all text hash fields)";
 
     private static readonly Func<IReadOnlyList<IReadOnlyList<ChildRecord>>> NoChildren = static () => [];
 
-    private sealed class State(RecordEntry entry)
+    private static readonly Func<string, ObjectValue?> NoSibling = static _ => null;
+
+    private sealed class State(RecordEntry entry, RecordClass row)
     {
         public RecordEntry Entry { get; } = entry;
 
-        public ulong MemberKey { get; init; }
+        public RecordClass Row { get; } = row;
+
+        public string MemberSlot { get; init; } = string.Empty;
+
+        public List<string>? Slots { get; init; }
 
         public bool IsListElement { get; init; }
 
@@ -31,22 +40,24 @@ internal sealed class RecordConverter(RecordTable table, AzureNihilEngineMapping
 
         public long? CallMode { get; set; }
 
-        public List<KeyValuePair<string, ObjectValue>> PersistentEvents { get; init; } = new();
+        public List<PersistentEventUse> PersistentEvents { get; init; } = new();
 
         public HashSet<string> Exact { get; init; } = new(StringComparer.Ordinal);
 
         public HashSet<string> Containers { get; init; } = new(StringComparer.Ordinal);
 
-        public State ForListElements(ulong memberKey) => new(Entry) { MemberKey = memberKey, IsListElement = true, AllowPersistentEvents = AllowPersistentEvents, PersistentEvents = PersistentEvents };
+        public State ForListElements(string memberSlot) => new(Entry, Row) { MemberSlot = memberSlot, Slots = Slots, IsListElement = true, AllowPersistentEvents = AllowPersistentEvents, PersistentEvents = PersistentEvents };
 
-        public State ForElements(ulong memberKey) => new(Entry) { MemberKey = memberKey, AllowPersistentEvents = false };
+        public State ForElements(string memberSlot) => new(Entry, Row) { MemberSlot = memberSlot, Slots = Slots, AllowPersistentEvents = false };
     }
 
-    private sealed record SourceContext(ObjectValue Fields, ReferenceValue? Record, string HostName, Func<IReadOnlyList<IReadOnlyList<ChildRecord>>> Children, long Index);
+    private sealed record PersistentEventUse(string Path, ObjectValue Record, ObjectValue Parent);
 
-    public ObjectValue Convert(RecordEntry entry, RecordClass row)
+    private sealed record SourceContext(ObjectValue Fields, ReferenceValue? Record, string HostName, Func<IReadOnlyList<IReadOnlyList<ChildRecord>>> Children, long Index, bool Enabled, Func<string, ObjectValue?> Sibling);
+
+    public ObjectValue Convert(RecordEntry entry, RecordClass row, List<string> disabled, List<string>? slots = null)
     {
-        State state = new(entry);
+        State state = new(entry, row) { Slots = slots };
         foreach (string path in ClaimedPaths(row))
         {
             state.Exact.Add(path);
@@ -56,7 +67,7 @@ internal sealed class RecordConverter(RecordTable table, AzureNihilEngineMapping
             }
         }
 
-        SourceContext root = new(entry.Fields, null, entry.HostName, entry.Children, 0);
+        SourceContext root = new(entry.Fields, null, entry.HostName, entry.Children, 0, entry.Enabled, entry.Sibling);
         ObjectValue components = new();
         if (row.Component is { } componentType && !row.TargetOnly)
         {
@@ -65,7 +76,7 @@ internal sealed class RecordConverter(RecordTable table, AzureNihilEngineMapping
             {
                 if (table.Structs[componentType].Enableable)
                 {
-                    component.Add(EnabledKey, ScalarValue.FromBoolean(false));
+                    disabled.Add(componentType);
                 }
                 else
                 {
@@ -85,7 +96,7 @@ internal sealed class RecordConverter(RecordTable table, AzureNihilEngineMapping
             List<Value> elements = new();
             if (Navigate(entry.Fields, buffer.Member) is { } member)
             {
-                MapElements(table.Structs[buffer.Element], member, buffer.Member, state.ForListElements(Fnv1a64(buffer.Member)), elements);
+                MapElements(table.Structs[buffer.Element], member, buffer.Member, state.ForListElements(buffer.Slot is null ? string.Empty : SlotKey(row.OwnerType(), buffer.Slot) ?? string.Empty), elements);
             }
             Merge(components, buffer.Element, elements);
         }
@@ -95,7 +106,7 @@ internal sealed class RecordConverter(RecordTable table, AzureNihilEngineMapping
             List<Value> elements = new();
             foreach (Dictionary<string, FieldSource> item in group.Items)
             {
-                elements.Add(MapPlan(plan, item, root, new State(entry)));
+                elements.Add(MapPlan(plan, item, root, new State(entry, row) { Slots = slots }));
             }
             Merge(components, group.Element, elements);
         }
@@ -116,7 +127,7 @@ internal sealed class RecordConverter(RecordTable table, AzureNihilEngineMapping
             {
                 if (node.FirstOrDefault(record => record.Row.Roles.ContainsKey(buffer.Role)) is { } chosen)
                 {
-                    elements.Add(MapPlan(plan, chosen.Row.Roles[buffer.Role], new SourceContext(chosen.Fields, chosen.Reference, string.Empty, NoChildren, 0), new State(entry)));
+                    elements.Add(MapPlan(plan, chosen.Row.Roles[buffer.Role], new SourceContext(chosen.Fields, chosen.Reference, string.Empty, NoChildren, 0, true, NoSibling), new State(entry, row) { Slots = slots }));
                 }
             }
             Merge(components, buffer.Element, elements);
@@ -136,7 +147,25 @@ internal sealed class RecordConverter(RecordTable table, AzureNihilEngineMapping
         return row.Ignore
             .Concat(row.Buffers.Select(static buffer => buffer.Member))
             .Concat(row.Flatten.Select(static buffer => buffer.Member))
-            .Concat(sources.Where(static source => source.From is not null).Select(static source => source.From!));
+            .Concat(sources.SelectMany(FromPaths));
+    }
+
+    private static IEnumerable<string> FromPaths(FieldSource source)
+    {
+        if (source.From is { Length: > 0 } path && path[0] != SiblingPrefix)
+        {
+            yield return path;
+        }
+        if (source.Object is { } members)
+        {
+            foreach (FieldSource member in members.Values)
+            {
+                foreach (string nested in FromPaths(member))
+                {
+                    yield return nested;
+                }
+            }
+        }
     }
 
     private static void Merge(ObjectValue components, string elementType, List<Value> elements)
@@ -176,7 +205,7 @@ internal sealed class RecordConverter(RecordTable table, AzureNihilEngineMapping
         {
             if (IsReserved(field.Kind))
             {
-                AssignReserved(result, field, state, state.MemberKey);
+                AssignReserved(result, field, state, state.MemberSlot, string.Empty);
                 continue;
             }
             if (!sources.TryGetValue(field.Name, out FieldSource? source) || SourceValue(source, context) is not { } value)
@@ -209,15 +238,59 @@ internal sealed class RecordConverter(RecordTable table, AzureNihilEngineMapping
         {
             return ScalarValue.FromInteger(context.Index);
         }
+        if (source.Enabled)
+        {
+            return ScalarValue.FromBoolean(context.Enabled);
+        }
+        if (source.Object is { } members)
+        {
+            ObjectValue result = new();
+            foreach (KeyValuePair<string, FieldSource> member in members)
+            {
+                if (SourceValue(member.Value, context) is { } value)
+                {
+                    result.Add(member.Key, value);
+                }
+            }
+            return result;
+        }
         if (source.Child is { } role)
         {
             return context.Children().SelectMany(static node => node).FirstOrDefault(record => record.Row.Roles.ContainsKey(role))?.Reference;
         }
-        if (source.From is { } path && Navigate(context.Fields, path) is { } found)
+        if (source.From is { } path && Resolve(path, context) is { } found && Translate(found, source.Map) is { } translated)
+        {
+            return translated;
+        }
+        return source.Default is { } fallback ? Literal(fallback) : null;
+    }
+
+    private static Value? Resolve(string path, SourceContext context)
+    {
+        if (path.Length == 0 || path[0] != SiblingPrefix)
+        {
+            return Navigate(context.Fields, path);
+        }
+        int dot = path.IndexOf('.');
+        ObjectValue? sibling = context.Sibling(dot < 0 ? path[1..] : path[1..dot]);
+        return sibling is null || dot < 0 ? sibling : Navigate(sibling, path[(dot + 1)..]);
+    }
+
+    private static Value? Translate(Value found, Dictionary<string, JsonElement>? map)
+    {
+        if (map is null)
         {
             return found;
         }
-        return source.Default is { } fallback ? Literal(fallback) : null;
+        string? key = found switch
+        {
+            ScalarValue { Kind: ScalarKind.Text } text => text.Text,
+            ScalarValue { Kind: ScalarKind.Boolean } flag => flag.AsBoolean ? "1" : "0",
+            ScalarValue { Kind: ScalarKind.Unsigned } unsigned => unsigned.Unsigned.ToString(CultureInfo.InvariantCulture),
+            ScalarValue { IsIntegral: true } integer => integer.Signed.ToString(CultureInfo.InvariantCulture),
+            _ => null,
+        };
+        return key is not null && map.TryGetValue(key, out JsonElement mapped) ? Literal(mapped) : null;
     }
 
     private static Value Literal(JsonElement element)
@@ -249,7 +322,7 @@ internal sealed class RecordConverter(RecordTable table, AzureNihilEngineMapping
                 continue;
             }
             Dictionary<string, Value> row = new(carried);
-            SourceContext context = new(item, null, string.Empty, NoChildren, index);
+            SourceContext context = new(item, null, string.Empty, NoChildren, index, true, state.Entry.Sibling);
             foreach (KeyValuePair<string, FieldSource> field in level.Fields)
             {
                 if (SourceValue(field.Value, context) is { } value)
@@ -279,12 +352,12 @@ internal sealed class RecordConverter(RecordTable table, AzureNihilEngineMapping
     {
         ObjectValue result = new();
         HashSet<string> used = new(StringComparer.Ordinal);
-        ulong memberKey = MemberKeyOf(source, path, state);
+        string memberSlot = MemberSlotOf(source, path, state);
         foreach (RecordField field in plan.Fields)
         {
             if (IsReserved(field.Kind))
             {
-                AssignReserved(result, field, state, memberKey);
+                AssignReserved(result, field, state, memberSlot, path);
                 continue;
             }
             if (field.Kind == "Action")
@@ -330,12 +403,18 @@ internal sealed class RecordConverter(RecordTable table, AzureNihilEngineMapping
 
     private static bool IsReserved(string kind) => kind is "MemberKey" or "Self" or "Name";
 
-    private void AssignReserved(ObjectValue result, RecordField field, State state, ulong memberKey)
+    private void AssignReserved(ObjectValue result, RecordField field, State state, string memberSlot, string path)
     {
         switch (field.Kind)
         {
             case "MemberKey":
-                result.Add(field.Name, ScalarValue.FromUnsigned(memberKey));
+                if (memberSlot.Length == 0)
+                {
+                    gaps.Add(GapCategories.UnmappedEventSlot, $"{state.Entry.ClassName}.{Combine(path, field.Name)} (element row without a slot name)", file);
+                    break;
+                }
+                result.Add(field.Name, ScalarValue.FromText(memberSlot));
+                state.Slots?.Add(memberSlot);
                 break;
             case "Self":
                 result.Add(field.Name, ScalarValue.FromText(state.Entry.Self.ToString("N", CultureInfo.InvariantCulture)));
@@ -409,11 +488,11 @@ internal sealed class RecordConverter(RecordTable table, AzureNihilEngineMapping
 
     private static string Combine(string path, string name) => path.Length == 0 ? name : path + "." + name;
 
-    private static ulong MemberKeyOf(ObjectValue source, string path, State state)
+    private string MemberSlotOf(ObjectValue source, string path, State state)
     {
         if (!state.IsListElement || !state.AllowPersistentEvents)
         {
-            return state.MemberKey;
+            return state.MemberSlot;
         }
         string? found = null;
         foreach (KeyValuePair<string, Value> entry in source.Fields)
@@ -424,11 +503,57 @@ internal sealed class RecordConverter(RecordTable table, AzureNihilEngineMapping
             }
             if (found is not null)
             {
-                return state.MemberKey;
+                return state.MemberSlot;
             }
             found = entry.Key;
         }
-        return found is null ? state.MemberKey : Fnv1a64(Combine(path, found));
+        return found is null ? state.MemberSlot : SlotKey(state, Combine(path, found), source) ?? string.Empty;
+    }
+
+    private static string? SlotKey(string? owner, string slot) => owner is null ? null : owner + "." + slot;
+
+    private string? SlotKey(State state, string path, ObjectValue parent)
+    {
+        string pattern = IndexMark.Replace(path, "[]");
+        string? owner = state.Row.OwnerType();
+        if (owner is null || !state.Row.Events.TryGetValue(pattern, out string? template))
+        {
+            gaps.Add(GapCategories.UnmappedEventSlot, $"{state.Entry.ClassName}.{pattern}", file);
+            return null;
+        }
+        string? slot = ExpandSlot(template, state, pattern, parent);
+        if (slot is null)
+        {
+            return null;
+        }
+        MatchCollection marks = IndexMark.Matches(path);
+        int wanted = EmptyMark.Matches(slot).Count;
+        if (wanted != 0 && marks.Count != wanted)
+        {
+            gaps.Add(GapCategories.ShapeMismatch, $"{state.Entry.ClassName}.{pattern}: slot name {slot} has a different number of list marks than the field path", file);
+            return null;
+        }
+        int next = 0;
+        return owner + "." + EmptyMark.Replace(slot, _ => marks[next++].Value);
+    }
+
+    private string? ExpandSlot(string template, State state, string pattern, ObjectValue parent)
+    {
+        bool failed = false;
+        string slot = Placeholder.Replace(template, match =>
+        {
+            string field = match.Groups[1].Value;
+            if (parent.TryGet(field, out Value? value) && value is ScalarValue { IsIntegral: true } number
+                && state.Row.Names.TryGetValue(field, out Dictionary<string, string>? names)
+                && names.TryGetValue(number.Signed.ToString(CultureInfo.InvariantCulture), out string? name))
+            {
+                return name;
+            }
+            gaps.Add(GapCategories.UnmappedEventSlot, $"{state.Entry.ClassName}.{pattern}: no name for {field} {(value is ScalarValue scalar ? scalar.Signed : -1)}", file);
+            failed = true;
+            return string.Empty;
+        });
+        return failed ? null : slot;
     }
 
     private static bool IsPersistentEvent(ObjectValue record)
@@ -456,7 +581,7 @@ internal sealed class RecordConverter(RecordTable table, AzureNihilEngineMapping
             {
                 if (state.AllowPersistentEvents && table.PersistentEventBuffer.Length > 0 && IsPersistentEvent(record))
                 {
-                    state.PersistentEvents.Add(new KeyValuePair<string, ObjectValue>(child, record));
+                    state.PersistentEvents.Add(new PersistentEventUse(child, record, source));
                     continue;
                 }
                 if (state.Containers.Contains(child))
@@ -479,7 +604,8 @@ internal sealed class RecordConverter(RecordTable table, AzureNihilEngineMapping
                     : Mismatch(where, value, "boolean");
             case "Integer":
             case "Enumeration":
-                return value is ScalarValue { IsIntegral: true } integer && FitsInteger(field.Type, integer)
+                ScalarValue? whole = value is ScalarValue { Kind: ScalarKind.Boolean } flagged ? ScalarValue.FromInteger(flagged.AsBoolean ? 1 : 0) : value as ScalarValue;
+                return whole is { IsIntegral: true } integer && FitsInteger(field.Type, integer)
                     ? integer
                     : Mismatch(where, value, field.Type);
             case "Number":
@@ -491,7 +617,13 @@ internal sealed class RecordConverter(RecordTable table, AzureNihilEngineMapping
                     ? text
                     : Mismatch(where, value, $"text up to {field.Capacity} bytes");
             case "TextHash":
-                return value is ScalarValue { Kind: ScalarKind.Text } hashed ? ScalarValue.FromUnsigned(Fnv1a64(hashed.Text)) : Mismatch(where, value, "text");
+                if (value is not ScalarValue { Kind: ScalarKind.Text } hashed)
+                {
+                    return Mismatch(where, value, "text");
+                }
+                NameCaseGuard.Observe(TextHashUnion, hashed.Text);
+                NameCaseGuard.Observe($"{state.Entry.ClassName}.{field.Name}", hashed.Text);
+                return hashed;
             case "HashedName":
                 if (value is not ScalarValue { Kind: ScalarKind.Text } name)
                 {
@@ -591,15 +723,19 @@ internal sealed class RecordConverter(RecordTable table, AzureNihilEngineMapping
     {
         RecordStruct plan = table.Structs[table.PersistentEventBuffer];
         List<Value> elements = new();
-        foreach (KeyValuePair<string, ObjectValue> use in state.PersistentEvents)
+        foreach (PersistentEventUse use in state.PersistentEvents)
         {
-            if (!use.Value.TryGet(PersistentCallsMember, out Value? holder) || holder is not ObjectValue calls
+            if (!use.Record.TryGet(PersistentCallsMember, out Value? holder) || holder is not ObjectValue calls
                 || !calls.TryGet(CallsMember, out Value? list) || list is not ArrayValue items)
             {
                 continue;
             }
-            State callState = state.ForElements(Fnv1a64(use.Key));
-            string callsPath = $"{use.Key}.{PersistentCallsMember}.{CallsMember}";
+            if (SlotKey(state, use.Path, use.Parent) is not { } slot)
+            {
+                continue;
+            }
+            State callState = state.ForElements(slot);
+            string callsPath = $"{use.Path}.{PersistentCallsMember}.{CallsMember}";
             for (int index = 0; index < items.Items.Count; index++)
             {
                 if (items.Items[index] is ObjectValue call)
@@ -633,15 +769,5 @@ internal sealed class RecordConverter(RecordTable table, AzureNihilEngineMapping
     {
         gaps.Add(GapCategories.ShapeMismatch, $"{where}: expected {wanted}, found {value.GetType().Name}", file);
         return null;
-    }
-
-    private static ulong Fnv1a64(string text)
-    {
-        ulong hash = FnvOffsetBasis;
-        foreach (byte item in Encoding.UTF8.GetBytes(text))
-        {
-            hash = unchecked((hash ^ item) * FnvPrime);
-        }
-        return hash;
     }
 }

@@ -42,9 +42,16 @@ internal sealed class AzureNihilEnginePostExporter(AzureNihilEngineMapping mappi
         }
         Logger.Info(LogCategory.Export, $"[AzureNihilEngine] wrote {metas} meta file(s) and copied {payloads} payload file(s)");
 
+        int unresolved = ReferenceLedger.Report(gaps);
+        NameCaseGuard.Report(gaps);
+        SkinnedMeshCensus.Report(gaps);
         string reportPath = AzureNihilEngineSession.GapReportPath ?? fileSystem.Path.Join(settings.ExportRootPath, GapReport.FileName);
         gaps.Write(fileSystem, reportPath);
         Logger.Info(LogCategory.Export, $"[AzureNihilEngine] gap report written to {reportPath}");
+        if (unresolved > 0)
+        {
+            throw new InvalidDataException($"[AzureNihilEngine] {unresolved} references are unresolved, the data is refused; the targets and their sources are listed under unresolvedReferences and danglingReferences in {reportPath}");
+        }
     }
 
     private static bool HasOutput(ProjectEntry entry)

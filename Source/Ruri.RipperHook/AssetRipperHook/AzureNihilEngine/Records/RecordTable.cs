@@ -1,3 +1,5 @@
+using System.Reflection;
+using System.Text.RegularExpressions;
 using System.Text.Json;
 using AssetRipper.Assets;
 using AssetRipper.SourceGenerated.Classes.ClassID_114;
@@ -51,7 +53,13 @@ internal sealed class FieldSource
 
     public bool Index { get; init; }
 
+    public bool Enabled { get; init; }
+
     public string? Child { get; init; }
+
+    public Dictionary<string, JsonElement>? Map { get; init; }
+
+    public Dictionary<string, FieldSource>? Object { get; init; }
 }
 
 internal sealed class RecordBuffer
@@ -59,6 +67,8 @@ internal sealed class RecordBuffer
     public string Member { get; init; } = string.Empty;
 
     public string Element { get; init; } = string.Empty;
+
+    public string? Slot { get; init; }
 }
 
 internal sealed class ElementGroup
@@ -110,11 +120,19 @@ internal sealed class RecordClass
 
     public bool TargetOnly { get; init; }
 
+    public bool Dropped { get; init; }
+
     public bool AlwaysEnabled { get; init; }
 
     public string[] Ignore { get; init; } = [];
 
     public Dictionary<string, string> Actions { get; init; } = new();
+
+    public Dictionary<string, string> Events { get; init; } = new();
+
+    public Dictionary<string, Dictionary<string, string>> Names { get; init; } = new();
+
+    public string? Note { get; init; }
 
     public Dictionary<string, FieldSource> Fields { get; init; } = new();
 
@@ -129,6 +147,12 @@ internal sealed class RecordClass
     public ChildBuffer[] Children { get; init; } = [];
 
     public Dictionary<string, Dictionary<string, FieldSource>> Roles { get; init; } = new();
+
+    public string? OwnerType()
+    {
+        List<string> types = OutputTypes();
+        return types.Count == 0 ? null : types[0];
+    }
 
     public List<string> OutputTypes()
     {
@@ -148,6 +172,10 @@ internal sealed class RecordClass
 
 internal sealed class RecordTable
 {
+    private const string BuiltinsResourceName = "AzureNihilEngineBuiltins.json";
+
+    private static readonly Regex SlotNamePattern = new(@"^(?:[A-Z][A-Za-z0-9]*|\{[a-z][A-Za-z0-9]*\})(?:\[\])?(?:\.(?:[A-Z][A-Za-z0-9]*|\{[a-z][A-Za-z0-9]*\})(?:\[\])?)*$", RegexOptions.CultureInvariant);
+
     private static readonly JsonSerializerOptions Options = new()
     {
         PropertyNameCaseInsensitive = true,
@@ -157,8 +185,6 @@ internal sealed class RecordTable
 
     private Dictionary<string, List<RecordClass>>? byClass;
     private Dictionary<string, Dictionary<string, string>>? actionsByComponent;
-
-    public static RecordTable Empty { get; } = new();
 
     public int Format { get; init; }
 
@@ -174,12 +200,80 @@ internal sealed class RecordTable
 
     public static RecordTable Load(string? path)
     {
-        if (path is not { Length: > 0 })
+        RecordTable builtins = Parse(ReadBuiltins(), $"embedded:{BuiltinsResourceName}");
+        return path is { Length: > 0 } ? builtins.With(Parse(File.ReadAllBytes(path), path)) : builtins;
+    }
+
+    private static byte[] ReadBuiltins()
+    {
+        Assembly assembly = typeof(RecordTable).Assembly;
+        using Stream stream = assembly.GetManifestResourceStream(BuiltinsResourceName)
+            ?? throw new FileNotFoundException($"[AzureNihilEngine] {BuiltinsResourceName} is not embedded in {assembly.GetName().Name}.");
+        using MemoryStream buffer = new();
+        stream.CopyTo(buffer);
+        return buffer.ToArray();
+    }
+
+    private static RecordTable Parse(byte[] json, string origin)
+    {
+        RecordTable table = JsonSerializer.Deserialize<RecordTable>(json, Options)
+            ?? throw new InvalidDataException($"[AzureNihilEngine] {origin} holds no record table.");
+        foreach (RecordClass row in table.Classes)
         {
-            return Empty;
+            CheckSlots(row, origin);
         }
-        return JsonSerializer.Deserialize<RecordTable>(File.ReadAllBytes(path), Options)
-            ?? throw new InvalidDataException($"[AzureNihilEngine] {path} holds no record table.");
+        return table;
+    }
+
+    private static void CheckSlots(RecordClass row, string origin)
+    {
+        HashSet<string> seen = new(StringComparer.Ordinal);
+        foreach (KeyValuePair<string, string> entry in row.Events)
+        {
+            if (!SlotNamePattern.IsMatch(entry.Value))
+            {
+                throw new InvalidDataException($"[AzureNihilEngine] {origin}: {row.Class}.{entry.Key} maps to slot name {entry.Value}, slot names are PascalCase segments joined by dots with optional [] list marks.");
+            }
+            if (!seen.Add(entry.Value))
+            {
+                throw new InvalidDataException($"[AzureNihilEngine] {origin}: {row.Class} maps two event fields to the slot name {entry.Value}.");
+            }
+        }
+        foreach (KeyValuePair<string, Dictionary<string, string>> table in row.Names)
+        {
+            foreach (KeyValuePair<string, string> name in table.Value)
+            {
+                if (!SlotNamePattern.IsMatch(name.Value) || name.Value.Contains('{') || name.Value.Contains('.'))
+                {
+                    throw new InvalidDataException($"[AzureNihilEngine] {origin}: {row.Class} name {name.Value} for {table.Key} {name.Key} is not a single PascalCase word.");
+                }
+            }
+        }
+        foreach (RecordBuffer buffer in row.Buffers)
+        {
+            if (buffer.Slot is { } slot && (!SlotNamePattern.IsMatch(slot) || !seen.Add(slot)))
+            {
+                throw new InvalidDataException($"[AzureNihilEngine] {origin}: {row.Class} buffer {buffer.Member} slot name {slot} is not PascalCase or collides with another slot of the class.");
+            }
+        }
+    }
+
+    private RecordTable With(RecordTable other)
+    {
+        Dictionary<string, RecordStruct> structs = new(other.Structs);
+        foreach (KeyValuePair<string, RecordStruct> pair in Structs)
+        {
+            structs[pair.Key] = pair.Value;
+        }
+        return new RecordTable
+        {
+            Format = other.Format,
+            PersistentEventBuffer = other.PersistentEventBuffer,
+            Tags = other.Tags,
+            IgnoredTags = other.IgnoredTags,
+            Classes = [.. Classes, .. other.Classes.Where(row => !Classes.Any(own => own.Class == row.Class))],
+            Structs = structs,
+        };
     }
 
     public bool TryFind(string className, string? @namespace, string? assembly, [NotNullWhen(true)] out RecordClass? row)

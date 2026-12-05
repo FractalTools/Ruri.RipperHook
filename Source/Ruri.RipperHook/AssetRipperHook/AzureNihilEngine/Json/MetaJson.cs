@@ -21,7 +21,7 @@ internal static partial class MetaJson
                 UnityYamlMapping mapping = new();
                 foreach (KeyValuePair<YamlNode, YamlNode> pair in map.Children)
                 {
-                    mapping.Add(((YamlScalarNode)pair.Key).Value, FromAssetRipper(pair.Value));
+                    mapping.Add(KeyOf(((YamlScalarNode)pair.Key).Value), FromAssetRipper(pair.Value));
                 }
                 return mapping;
             case YamlSequenceNode sequence:
@@ -36,6 +36,12 @@ internal static partial class MetaJson
             default:
                 throw new NotSupportedException($"{node.GetType().Name} has no meta JSON form.");
         }
+    }
+
+    private static string KeyOf(string serialized)
+    {
+        string stripped = AzureNihilEngineSession.Mapping.StripPrefix(serialized);
+        return stripped.Length != serialized.Length ? char.ToLowerInvariant(stripped[0]) + stripped[1..] : serialized;
     }
 
     private static Value Convert(UnityYamlNode node, AzureNihilEngineMapping mapping, string key, string importer)

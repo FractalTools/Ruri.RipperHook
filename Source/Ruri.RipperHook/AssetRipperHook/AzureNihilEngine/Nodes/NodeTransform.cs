@@ -1,4 +1,5 @@
 using System.Numerics;
+using AssetRipper.SourceGenerated.Classes.ClassID_4;
 
 namespace Ruri.RipperHook.AzureNihilEngine;
 
@@ -7,21 +8,14 @@ internal readonly record struct NodePose(Vector3 Position, Quaternion Rotation, 
 internal static class NodeTransform
 {
     private const double Tolerance = 1.0e-5;
-    private const string PositionKey = "m_LocalPosition";
-    private const string RotationKey = "m_LocalRotation";
-    private const string ScaleKey = "m_LocalScale";
 
-    public static NodePose Of(UnityYamlMapping transform, string path)
+    public static NodePose Of(ITransform transform)
     {
-        (double positionX, double positionY, double positionZ) = YamlNodes.Vector(YamlNodes.Field(transform, PositionKey, path), $"{path}.{PositionKey}");
-        (double scaleX, double scaleY, double scaleZ) = YamlNodes.Vector(YamlNodes.Field(transform, ScaleKey, path), $"{path}.{ScaleKey}");
-        UnityYamlMapping rotationNode = YamlNodes.Mapping(YamlNodes.Field(transform, RotationKey, path), $"{path}.{RotationKey}");
-        Quaternion rotation = Quaternion.Normalize(new Quaternion(
-            (float)YamlNodes.Number(YamlNodes.Field(rotationNode, "x", path), path),
-            (float)YamlNodes.Number(YamlNodes.Field(rotationNode, "y", path), path),
-            (float)YamlNodes.Number(YamlNodes.Field(rotationNode, "z", path), path),
-            (float)YamlNodes.Number(YamlNodes.Field(rotationNode, "w", path), path)));
-        Vector3 position = new((float)positionX, (float)positionY, (float)positionZ);
+        Vector3 position = new(transform.LocalPosition_C4.X, transform.LocalPosition_C4.Y, transform.LocalPosition_C4.Z);
+        Quaternion rotation = Quaternion.Normalize(new Quaternion(transform.LocalRotation_C4.X, transform.LocalRotation_C4.Y, transform.LocalRotation_C4.Z, transform.LocalRotation_C4.W));
+        double scaleX = transform.LocalScale_C4.X;
+        double scaleY = transform.LocalScale_C4.Y;
+        double scaleZ = transform.LocalScale_C4.Z;
         if (scaleX > 0.0 && Math.Abs(scaleY - scaleX) <= Tolerance * scaleX && Math.Abs(scaleZ - scaleX) <= Tolerance * scaleX)
         {
             return new NodePose(position, rotation, (float)scaleX, null);

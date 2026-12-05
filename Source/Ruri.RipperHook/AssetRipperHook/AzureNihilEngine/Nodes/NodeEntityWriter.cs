@@ -1,16 +1,26 @@
 using System.Globalization;
 using System.Numerics;
+using AssetRipper.Assets;
+using AssetRipper.Import.Structure.Assembly;
+using AssetRipper.SourceGenerated.Classes.ClassID_1;
+using AssetRipper.SourceGenerated.Classes.ClassID_114;
+using AssetRipper.SourceGenerated.Classes.ClassID_2;
+using AssetRipper.SourceGenerated.Classes.ClassID_23;
+using AssetRipper.SourceGenerated.Classes.ClassID_33;
+using Ruri.RipperHook.BlenderBridge.Data;
+using Ruri.RipperHook.BlenderBridge.Install;
 
 namespace Ruri.RipperHook.AzureNihilEngine;
 
-internal sealed class NodeEntityWriter(UnityYamlAssetCollection collection, NodeFile nodes, AzureNihilEngineMapping mapping, RecordTable records, GapReport gaps)
+internal sealed class NodeEntityWriter(NodeFile nodes, Guid fileGuid, string sceneName, ReferenceResolver references, AzureNihilEngineMapping mapping, RecordTable records, GapReport gaps, string file)
 {
     private const string ComponentsKey = "components";
-    private const string NameKey = "m_Name";
+    private const string DisabledKey = "disabled";
+    private const string SceneRootClass = "DefaultAsset";
+    private const string GameObjectClass = "GameObject";
     private const string EnabledKey = "m_Enabled";
-    private const string ActiveKey = "m_IsActive";
-    private const string TagKey = "m_TagString";
     private const string UntaggedName = "Untagged";
+    private const int FirstCustomTag = 20000;
     private const string NameComponent = "Ruri.ComponentSpace.NameComponent";
     private const string ChildOfComponent = "Ruri.ComponentSpace.ChildOfComponent";
     private const string DisabledComponent = "Ruri.ComponentSpace.DisabledComponent";
@@ -19,82 +29,131 @@ internal sealed class NodeEntityWriter(UnityYamlAssetCollection collection, Node
 
     private readonly Dictionary<long, IReadOnlyList<IReadOnlyList<ChildRecord>>> childRecords = new();
 
+    private readonly Dictionary<long, NodeObject> byKey = nodes.Objects.ToDictionary(static node => node.Key);
+
+    private readonly Dictionary<long, bool> activeInHierarchy = new();
+
+    private readonly NodeNames names = new();
+
     public ObjectValue Write()
     {
-        string file = collection.Entry.RelativePath;
-        YamlValues values = new(collection, mapping, records, gaps, file);
         RecordConverter converter = new(records, mapping, gaps, file);
+        SkinnedMeshCensus.Observe(nodes, gaps, file);
         ObjectValue entities = new();
+        if (nodes.IsScene)
+        {
+            entities.Add(Key(nodes.RootKey), Entity(SceneRoot()));
+        }
         foreach (NodeObject node in nodes.Objects)
         {
             ObjectValue components = Structure(node);
+            List<string> disabled = new();
             List<NodeComponent> separate = new();
+            SlotOwners owners = new();
             foreach (NodeComponent component in node.Components)
             {
+                if (component.Dropped)
+                {
+                    DroppedNotes.Report(component.Component, gaps, $"{file}: {node.Name}");
+                    continue;
+                }
                 if (component.Row is null)
                 {
                     continue;
                 }
-                if (component.HostKey != node.FileId)
+                if (component.HostKey != node.Key)
                 {
                     separate.Add(component);
                     continue;
                 }
-                Merge(components, Convert(node, component, values, converter, file), file);
+                Merge(components, Convert(node, component, converter, disabled, owners));
             }
-            entities.Add(Key(node.FileId), Entity(components));
+            BindRenderer(node, components, disabled);
+            entities.Add(Key(node.Key), Entity(components, disabled));
             foreach (NodeComponent component in separate)
             {
                 ObjectValue hosted = new();
-                hosted.Add(ChildOfComponent, ParentOf(node.FileId));
-                Merge(hosted, Convert(node, component, values, converter, file), file);
-                entities.Add(Key(component.FileId), Entity(hosted));
+                List<string> hostedDisabled = new();
+                hosted.Add(ChildOfComponent, ParentOf(node.Key));
+                Merge(hosted, Convert(node, component, converter, hostedDisabled, owners));
+                entities.Add(Key(component.HostKey), Entity(hosted, hostedDisabled));
             }
+            owners.Report(gaps, $"{file}: {node.Name}");
         }
         return entities;
     }
 
-    private static string Key(long fileId) => fileId.ToString(CultureInfo.InvariantCulture);
+    private static string Key(long key) => key.ToString(CultureInfo.InvariantCulture);
 
-    private static ObjectValue Entity(ObjectValue components)
+    private static ObjectValue Entity(ObjectValue components, List<string>? disabled = null)
     {
         ObjectValue entity = new();
         entity.Add(ComponentsKey, components);
+        if (disabled is { Count: > 0 })
+        {
+            entity.Add(DisabledKey, EngineValues.Texts(disabled));
+        }
         return entity;
     }
 
     private ObjectValue ParentOf(long parentKey)
     {
         ObjectValue parent = new();
-        parent.Add("parent", nodes.Reference(collection.Entry.Guid, parentKey));
+        parent.Add("parent", nodes.Reference(fileGuid, parentKey));
         return parent;
+    }
+
+    private ObjectValue SceneRoot()
+    {
+        ObjectValue components = new();
+        ObjectValue identity = new();
+        identity.Add("hash", ScalarValue.FromText(sceneName));
+        components.Add(NameComponent, identity);
+        AddPose(components, new NodePose(Vector3.Zero, Quaternion.Identity, 1f, null));
+        components.Add(mapping.RowOf(SceneRootClass).EngineType ?? throw new InvalidOperationException($"class row {SceneRootClass} has no engineType"), new ObjectValue());
+        return components;
     }
 
     private ObjectValue Structure(NodeObject node)
     {
         ObjectValue components = new();
-        string name = node.Body.TryGetText(NameKey) ?? string.Empty;
-        if (name.Length > 0)
+        long parentKey = nodes.ParentOf(node);
+        if (node.Name.Length > 0)
         {
             ObjectValue identity = new();
-            identity.Add("hash", ScalarValue.FromUnsigned(NodeNameHash.Of(name)));
-            if (node.ParentKey != 0)
+            identity.Add("hash", ScalarValue.FromText(names.Unique(parentKey, node.Name)));
+            if (parentKey != 0)
             {
-                identity.Add("scope", nodes.Reference(collection.Entry.Guid, node.ParentKey));
+                identity.Add("scope", nodes.Reference(fileGuid, parentKey));
             }
             components.Add(NameComponent, identity);
         }
-        if (node.ParentKey != 0)
+        if (parentKey != 0)
         {
-            components.Add(ChildOfComponent, ParentOf(node.ParentKey));
+            components.Add(ChildOfComponent, ParentOf(parentKey));
         }
-        AddPose(components, NodeTransform.Of(node.Transform, collection.Entry.RelativePath));
-        if (node.Body.TryGetText(ActiveKey) == "0")
+        AddPose(components, NodeTransform.Of(node.Transform));
+        if (!ActiveInHierarchy(node))
         {
             components.Add(DisabledComponent, new ObjectValue());
         }
-        AddTag(components, node.Body.TryGetText(TagKey) ?? UntaggedName);
+        AddTag(components, TagOf(node.GameObject));
         return components;
+    }
+
+    private bool ActiveInHierarchy(NodeObject node)
+    {
+        if (!activeInHierarchy.TryGetValue(node.Key, out bool active))
+        {
+            active = node.Active && (node.ParentKey == 0 || ActiveInHierarchy(byKey[node.ParentKey]));
+            activeInHierarchy[node.Key] = active;
+        }
+        return active;
+    }
+
+    private static string TagOf(IGameObject gameObject)
+    {
+        return gameObject.Tag >= FirstCustomTag ? UnityTagManager.NameOf(Session.GameRoot, gameObject.Tag) : gameObject.TagString;
     }
 
     private static void AddPose(ObjectValue components, NodePose pose)
@@ -137,36 +196,38 @@ internal sealed class NodeEntityWriter(UnityYamlAssetCollection collection, Node
             components.Add(marker, new ObjectValue());
             return;
         }
-        gaps.Add(GapCategories.UnmappedClass, $"tag {tag}", collection.Entry.RelativePath);
+        gaps.Add(GapCategories.UnmappedClass, $"tag {tag}", file);
     }
 
-    private IReadOnlyList<IReadOnlyList<ChildRecord>> ChildrenOf(NodeObject node, YamlValues values)
+    private IReadOnlyList<IReadOnlyList<ChildRecord>> ChildrenOf(NodeObject node)
     {
-        if (!childRecords.TryGetValue(node.FileId, out IReadOnlyList<IReadOnlyList<ChildRecord>>? found))
+        if (!childRecords.TryGetValue(node.Key, out IReadOnlyList<IReadOnlyList<ChildRecord>>? found))
         {
             List<IReadOnlyList<ChildRecord>> children = new();
             foreach (NodeObject child in node.Children)
             {
                 children.Add(child.Components
                     .Where(static component => component.Row is not null)
-                    .Select(component => new ChildRecord(component.Row!, values.Read(component.Body), nodes.Reference(collection.Entry.Guid, component.FileId)))
+                    .Select(component => new ChildRecord(component.Row!, FieldsOf(component.Component), nodes.Reference(fileGuid, nodes.KeyOf(component.Component))))
                     .ToList());
             }
-            childRecords[node.FileId] = found = children;
+            childRecords[node.Key] = found = children;
         }
         return found;
     }
 
-    private ObjectValue Convert(NodeObject node, NodeComponent component, YamlValues values, RecordConverter converter, string file)
+    private ObjectValue Convert(NodeObject node, NodeComponent component, RecordConverter converter, List<string> disabled, SlotOwners owners)
     {
         try
         {
-            UnityYamlMapping body = component.Body;
-            string hostName = node.Body.TryGetText(NameKey) ?? string.Empty;
-            Func<IReadOnlyList<IReadOnlyList<ChildRecord>>> children = () => ChildrenOf(node, values);
-            bool enabled = body.TryGetText(EnabledKey) is not { } text || !YamlScalars.TryParseInteger(text, out long flag) || flag != 0;
-            RecordEntry entry = new(component.ClassName, enabled, body.TryGetText(NameKey) ?? string.Empty, hostName, values.Read(body), nodes.Reference(collection.Entry.Guid, component.FileId).Target, children);
-            return converter.Convert(entry, component.Row!);
+            ObjectValue fields = FieldsOf(component.Component);
+            bool enabled = component.Component is IMonoBehaviour behaviour ? behaviour.Enabled != 0 : !fields.TryGet(EnabledKey, out Value? flag) || flag is not ScalarValue { IsIntegral: true } integer || integer.Signed != 0;
+            string name = component.Component is IMonoBehaviour named ? named.Name.String : string.Empty;
+            RecordEntry entry = new(component.ClassName, enabled, name, node.Name, WithoutBookkeeping(fields), nodes.Reference(fileGuid, nodes.KeyOf(component.Component)).Target, () => ChildrenOf(node), className => SiblingOf(node, className));
+            List<string> slots = new();
+            ObjectValue converted = converter.Convert(entry, component.Row!, disabled, slots);
+            owners.Add(component, slots);
+            return converted;
         }
         catch (Exception exception)
         {
@@ -175,7 +236,78 @@ internal sealed class NodeEntityWriter(UnityYamlAssetCollection collection, Node
         }
     }
 
-    private void Merge(ObjectValue target, ObjectValue source, string file)
+    private void BindRenderer(NodeObject node, ObjectValue components, List<string> disabled)
+    {
+        NodeComponent? renderer = node.Components.Find(static component => component.Component is IMeshRenderer);
+        NodeComponent? filter = node.Components.Find(static component => component.Component is IMeshFilter);
+        if (renderer is null && filter is null)
+        {
+            return;
+        }
+        if (renderer is null || filter is null)
+        {
+            gaps.Add(GapCategories.UnreadableFile, renderer is null ? "mesh filter without a renderer" : "mesh renderer without a mesh filter", file);
+            return;
+        }
+        ObjectValue rendererFields = FieldsOf(renderer.Component);
+        ObjectValue filterFields = FieldsOf(filter.Component);
+        bool enabled = !rendererFields.TryGet(EnabledKey, out Value? flag) || flag is not ScalarValue { IsIntegral: true, Signed: 0 };
+        RendererBinding.Write(components, disabled, rendererFields, filterFields, enabled, gaps, file);
+        ReportUnclaimed(renderer.ClassName, rendererFields, RendererBinding.Claimed);
+        ReportUnclaimed(filter.ClassName, filterFields, ["m_Mesh"]);
+    }
+
+    private void ReportUnclaimed(string className, ObjectValue fields, string[] claimed)
+    {
+        foreach (KeyValuePair<string, Value> field in fields.Fields)
+        {
+            if (!mapping.IsBookkeeping(field.Key) && Array.IndexOf(claimed, field.Key) < 0)
+            {
+                gaps.Add(GapCategories.IgnoredField, $"{className}.{field.Key}", file);
+            }
+        }
+    }
+
+    private ObjectValue FieldsOf(IComponent component)
+    {
+        IUnityAssetBase? source = component is IMonoBehaviour behaviour ? behaviour.LoadStructure() : component;
+        return source is null ? new ObjectValue() : ValueTreeWalker.Walk(source, component.Collection, references, file);
+    }
+
+    private ObjectValue WithoutBookkeeping(ObjectValue source)
+    {
+        ObjectValue result = new();
+        foreach (KeyValuePair<string, Value> field in source.Fields)
+        {
+            if (!mapping.IsBookkeeping(field.Key))
+            {
+                result.Add(field.Key, field.Value);
+            }
+        }
+        return result;
+    }
+
+    private ObjectValue? SiblingOf(NodeObject node, string className)
+    {
+        if (className == GameObjectClass)
+        {
+            ObjectValue holder = new();
+            holder.Add("m_Layer", ScalarValue.FromInteger(node.GameObject.Layer));
+            holder.Add("m_IsActive", ScalarValue.FromInteger(node.Active ? 1 : 0));
+            holder.Add("m_TagString", ScalarValue.FromText(TagOf(node.GameObject)));
+            return holder;
+        }
+        foreach (NodeComponent sibling in node.Components)
+        {
+            if (sibling.ClassName == className)
+            {
+                return FieldsOf(sibling.Component);
+            }
+        }
+        return null;
+    }
+
+    private void Merge(ObjectValue target, ObjectValue source)
     {
         foreach (KeyValuePair<string, Value> entry in source.Fields)
         {
