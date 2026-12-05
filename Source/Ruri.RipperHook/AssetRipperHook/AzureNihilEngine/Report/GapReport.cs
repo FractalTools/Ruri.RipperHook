@@ -12,7 +12,6 @@ internal static class GapCategories
     public const string DuplicateEventOwner = "duplicateEventOwners";
     public const string CaseCollidingName = "caseCollidingNames";
     public const string NameValues = "distinctNameValues";
-    public const string RecordPlanDrift = "recordPlanDrift";
     public const string IgnoredAssetReference = "ignoredAssetReferences";
     public const string IgnoredValue = "ignoredFieldValues";
     public const string ListedReference = "listedIgnoreReferences";

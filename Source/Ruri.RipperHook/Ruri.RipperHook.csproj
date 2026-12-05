@@ -68,6 +68,7 @@
 		     (see KoikatuPack) instead of pinning ourselves to whatever the game shipped in 2018. -->
 		<PackageReference Include="MessagePack" Version="3.1.8" />
 		<PackageReference Include="SixLabors.ImageSharp" Version="3.1.12" />
+		<PackageReference Include="System.Reflection.MetadataLoadContext" Version="10.0.3" />
 	</ItemGroup>
 
 	<ItemDefinitionGroup Condition="'$(PureRelease)' == 'true'">
@@ -119,8 +120,11 @@
 		<EmbeddedResource Include="AssetRipperHook\AzureNihilEngine\Mapping\AzureNihilEngineMapping.json">
 			<LogicalName>AzureNihilEngineMapping.json</LogicalName>
 		</EmbeddedResource>
-		<EmbeddedResource Include="AssetRipperHook\AzureNihilEngine\Mapping\AzureNihilEngineBuiltins.json">
-			<LogicalName>AzureNihilEngineBuiltins.json</LogicalName>
+		<EmbeddedResource Include="AssetRipperHook\AzureNihilEngine\Mapping\AzureNihilEngineRecords.json">
+			<LogicalName>AzureNihilEngineRecords.json</LogicalName>
+		</EmbeddedResource>
+		<EmbeddedResource Include="AssetRipperHook\AzureNihilEngine\Mapping\AzureNihilEngineStructOverrides.json">
+			<LogicalName>AzureNihilEngineStructOverrides.json</LogicalName>
 		</EmbeddedResource>
 		<EmbeddedResource Include="AssetRipperHook\AzureNihilEngine\Mapping\AzureNihilEngineMaterials.json">
 			<LogicalName>AzureNihilEngineMaterials.json</LogicalName>

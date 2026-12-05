@@ -72,8 +72,6 @@ internal sealed class CliOptions
     public string? AzureNihilEngineGapReport { get; init; }
 
     public string? AzureNihilEnginePackages { get; init; }
-
-    public string? AzureNihilEngineRecords { get; init; }
 }
 
 internal sealed class CliOptionsBinder : BinderBase<CliOptions>
@@ -134,8 +132,6 @@ internal sealed class CliOptionsBinder : BinderBase<CliOptions>
     public Option<string?> AzureNihilEngineGapReportOption { get; }
 
     public Option<string?> AzureNihilEnginePackagesOption { get; }
-
-    public Option<string?> AzureNihilEngineRecordsOption { get; }
 
     public Argument<string[]> Passthrough { get; }
 
@@ -262,8 +258,6 @@ internal sealed class CliOptionsBinder : BinderBase<CliOptions>
             "With --azure-nihil-engine: where to write the gap report JSON; default <export>/AzureNihilEngineGapReport.json.");
         AzureNihilEnginePackagesOption = new Option<string?>("--azure-nihil-engine-packages",
             "With --azure-nihil-engine on a Unity YAML project: the package cache folder (Library/PackageCache of the project) whose packages resolve the scripts and YAML assets the project refers to; default <project>/Library/PackageCache when it exists.");
-        AzureNihilEngineRecordsOption = new Option<string?>("--azure-nihil-engine-records",
-            "With --azure-nihil-engine: a record table JSON (original script class -> engine component type, member claims, list members, constant rows) the converter loads to write script records as engine components; nothing but this table names an original class.");
         Passthrough = new Argument<string[]>("passthrough", () => [], "Forwarded to AssetRipper Web UI when --load is omitted.");
         Passthrough.Arity = ArgumentArity.ZeroOrMore;
     }
@@ -308,7 +302,6 @@ internal sealed class CliOptionsBinder : BinderBase<CliOptions>
             AzureNihilEngineTypesOption,
             AzureNihilEngineGapReportOption,
             AzureNihilEnginePackagesOption,
-            AzureNihilEngineRecordsOption,
             Passthrough,
         };
         return root;
@@ -355,7 +348,6 @@ internal sealed class CliOptionsBinder : BinderBase<CliOptions>
             AzureNihilEngineTypes = pr.GetValueForOption(AzureNihilEngineTypesOption),
             AzureNihilEngineGapReport = pr.GetValueForOption(AzureNihilEngineGapReportOption),
             AzureNihilEnginePackages = pr.GetValueForOption(AzureNihilEnginePackagesOption),
-            AzureNihilEngineRecords = pr.GetValueForOption(AzureNihilEngineRecordsOption),
             DatasetList = pr.GetValueForOption(DataListOption),
             Passthrough = pr.GetValueForArgument(Passthrough) ?? [],
         };

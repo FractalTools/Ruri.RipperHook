@@ -1,6 +1,7 @@
 using System.Reflection;
 using System.Text.RegularExpressions;
 using System.Text.Json;
+using System.Text.Json.Serialization;
 using AssetRipper.Assets;
 using AssetRipper.SourceGenerated.Classes.ClassID_114;
 using AssetRipper.SourceGenerated.Classes.ClassID_115;
@@ -26,6 +27,13 @@ internal sealed class RecordField
     public string? Owner { get; init; }
 
     public int? Slot { get; init; }
+}
+
+internal sealed class StructOverride
+{
+    public string[] Ignore { get; init; } = [];
+
+    public Dictionary<string, RecordField> Fields { get; init; } = new();
 }
 
 internal sealed class RecordStruct
@@ -174,7 +182,8 @@ internal sealed class RecordClass
 
 internal sealed class RecordTable
 {
-    private const string BuiltinsResourceName = "AzureNihilEngineBuiltins.json";
+    private const string RecordsResourceName = "AzureNihilEngineRecords.json";
+    private const string OverridesResourceName = "AzureNihilEngineStructOverrides.json";
 
     private static readonly Regex SlotNamePattern = new(@"^(?:[A-Z][A-Za-z0-9]*|\{[a-z][A-Za-z0-9]*\})(?:\[\])?(?:\.(?:[A-Z][A-Za-z0-9]*|\{[a-z][A-Za-z0-9]*\})(?:\[\])?)*$", RegexOptions.CultureInvariant);
 
@@ -187,6 +196,7 @@ internal sealed class RecordTable
 
     private Dictionary<string, List<RecordClass>>? byClass;
     private Dictionary<string, Dictionary<string, string>>? actionsByComponent;
+    private Lazy<Dictionary<string, RecordStruct>> structs = new(static () => throw new InvalidOperationException("record table not loaded"));
 
     public int Format { get; init; }
 
@@ -198,14 +208,28 @@ internal sealed class RecordTable
 
     public RecordClass[] Classes { get; init; } = [];
 
-    public Dictionary<string, RecordStruct> Structs { get; init; } = new();
+    [JsonIgnore]
+    public Dictionary<string, RecordStruct> Structs => structs.Value;
 
-    public static RecordTable Load(string? path)
+    public static RecordTable Load(string? engineDataDirectory)
     {
-        RecordTable builtins = Parse(ReadBuiltins(), $"embedded:{BuiltinsResourceName}");
-        RecordTable table = path is { Length: > 0 } ? builtins.With(Parse(File.ReadAllBytes(path), path)) : builtins;
+        RecordTable table = Parse(ReadResource(RecordsResourceName), $"embedded:{RecordsResourceName}");
+        Dictionary<string, StructOverride> overrides = JsonSerializer.Deserialize<Dictionary<string, StructOverride>>(ReadResource(OverridesResourceName), Options)
+            ?? throw new InvalidDataException($"[AzureNihilEngine] embedded:{OverridesResourceName} holds no struct overrides.");
+        table.structs = new Lazy<Dictionary<string, RecordStruct>>(() => table.PlanStructs(engineDataDirectory, overrides));
         table.CheckSlotOwners();
         return table;
+    }
+
+    private Dictionary<string, RecordStruct> PlanStructs(string? engineDataDirectory, IReadOnlyDictionary<string, StructOverride> overrides)
+    {
+        if (engineDataDirectory is not { Length: > 0 })
+        {
+            throw new InvalidOperationException("[AzureNihilEngine] the record struct plans are read from the engine assemblies: name the player data directory with --source-option azurenihil.engine=<directory>.");
+        }
+        using EngineAssemblySet engine = EngineAssemblySet.Open(engineDataDirectory);
+        IEnumerable<string> roots = Classes.SelectMany(static row => row.OutputTypes()).Append(PersistentEventBuffer).Where(static name => name.Length > 0).Distinct(StringComparer.Ordinal);
+        return StructPlans.Build(engine, roots, overrides);
     }
 
     private void CheckSlotOwners()
@@ -245,11 +269,11 @@ internal sealed class RecordTable
         fields.Add(field);
     }
 
-    private static byte[] ReadBuiltins()
+    private static byte[] ReadResource(string name)
     {
         Assembly assembly = typeof(RecordTable).Assembly;
-        using Stream stream = assembly.GetManifestResourceStream(BuiltinsResourceName)
-            ?? throw new FileNotFoundException($"[AzureNihilEngine] {BuiltinsResourceName} is not embedded in {assembly.GetName().Name}.");
+        using Stream stream = assembly.GetManifestResourceStream(name)
+            ?? throw new FileNotFoundException($"[AzureNihilEngine] {name} is not embedded in {assembly.GetName().Name}.");
         using MemoryStream buffer = new();
         stream.CopyTo(buffer);
         return buffer.ToArray();
@@ -297,51 +321,6 @@ internal sealed class RecordTable
                 throw new InvalidDataException($"[AzureNihilEngine] {origin}: {row.Class} buffer {buffer.Member} slot name {slot} is not PascalCase or collides with another slot of the class.");
             }
         }
-    }
-
-    private RecordTable With(RecordTable other)
-    {
-        Dictionary<string, RecordStruct> structs = new(other.Structs);
-        foreach (KeyValuePair<string, RecordStruct> pair in Structs)
-        {
-            structs[pair.Key] = pair.Value;
-        }
-        return new RecordTable
-        {
-            Format = other.Format,
-            PersistentEventBuffer = other.PersistentEventBuffer,
-            Tags = other.Tags,
-            IgnoredTags = other.IgnoredTags,
-            Classes = [.. Classes, .. other.Classes.Where(row => !Classes.Any(own => own.Class == row.Class))],
-            Structs = structs,
-        };
-    }
-
-    public List<string> CheckAgainstEngine(EngineTypes types, GapReport gaps)
-    {
-        List<string> drifts = new();
-        foreach (KeyValuePair<string, RecordStruct> entry in Structs)
-        {
-            if (!types.TryGet(entry.Key, out EngineClass? engine))
-            {
-                gaps.Add(GapCategories.RecordPlanDrift, "plan struct is not in the engine type package (not verifiable)", entry.Key);
-                continue;
-            }
-            foreach (RecordField field in entry.Value.Fields.Where(static field => field.Kind is "Integer" or "Number" or "Boolean" or "Enumeration"))
-            {
-                if (!engine.Shape.TryGetField(field.Name, out EngineField? actual))
-                {
-                    drifts.Add($"{entry.Key}.{field.Name}");
-                    gaps.Add(GapCategories.RecordPlanDrift, "plan field is not in the engine type", $"{entry.Key}.{field.Name}");
-                }
-                else if (actual.Shape is not PrimitiveShape)
-                {
-                    drifts.Add($"{entry.Key}.{field.Name} ({field.Kind}, not primitive)");
-                    gaps.Add(GapCategories.RecordPlanDrift, "plan field is not a primitive in the engine type", $"{entry.Key}.{field.Name} ({field.Kind})");
-                }
-            }
-        }
-        return drifts;
     }
 
     public bool TryFind(string className, string? @namespace, string? assembly, [NotNullWhen(true)] out RecordClass? row)

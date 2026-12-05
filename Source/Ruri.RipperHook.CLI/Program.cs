@@ -126,10 +126,6 @@ internal static class Program
         Console.Error.WriteLine($"[Ruri.CLI] hooks: {string.Join(", ", config.EnabledHooks)}");
         BlenderBridge.Data.CoreDatasets.Register();
         Dictionary<string, string> sourceOptions = ParseSourceOptions(opts.SourceOptions);
-        if (opts.AzureNihilEngineRecords is { Length: > 0 } records)
-        {
-            sourceOptions[AzureNihilEngineSession.RecordsOption] = records;
-        }
         BlenderBridge.Data.Session.SetOptions(sourceOptions);
         Bootstrap.ApplyHooks(config);
         BlenderBridge.Data.Session.Open(gameRoot, config.EnabledHooks);

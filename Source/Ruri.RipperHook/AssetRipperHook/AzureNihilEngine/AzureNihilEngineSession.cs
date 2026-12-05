@@ -4,7 +4,7 @@ namespace Ruri.RipperHook.AzureNihilEngine;
 
 public static class AzureNihilEngineSession
 {
-    public const string RecordsOption = "azurenihil.records";
+    public const string DataOption = "azurenihil.engine";
 
     private static readonly object Gate = new();
 
@@ -28,7 +28,7 @@ public static class AzureNihilEngineSession
         {
             lock (Gate)
             {
-                string path = Session.Option(RecordsOption);
+                string path = Session.Option(DataOption);
                 if (records is null || !string.Equals(recordsLoadedFrom, path, StringComparison.Ordinal))
                 {
                     records = RecordTable.Load(path);

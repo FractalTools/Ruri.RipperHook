@@ -28,11 +28,6 @@ public partial class AR_AzureNihilEngine_Hook : RipperHookCommon
     [RetargetMethod(typeof(ProjectExporter), nameof(ProjectExporter.DoFinalOverrides), isBefore: false, isReturn: false)]
     public static void ProjectExporter_DoFinalOverrides(ProjectExporter exporter, FullConfiguration settings)
     {
-        List<string> drifts = AzureNihilEngineSession.Records.CheckAgainstEngine(AzureNihilEngineSession.Types, AzureNihilEngineSession.Gaps);
-        if (drifts.Count > 0)
-        {
-            throw new InvalidDataException($"[AzureNihilEngine] {drifts.Count} record plan fields no longer match the engine type package, regenerate the type package with Ruri.Tpk --azurenihilengine and fix the plans (first ones: {string.Join("; ", drifts.Take(12))})");
-        }
         exporter.OverrideExporter<IUnityObjectBase>(
             new AzureNihilEngineExporter(AzureNihilEngineSession.Mapping, AzureNihilEngineSession.Types, AzureNihilEngineSession.Records, AzureNihilEngineSession.Gaps),
             allowInheritance: true);
