@@ -155,13 +155,9 @@ internal static class MeshDecoder
 
     private static void AddSkin(ObjectValue result, IMesh mesh, MeshData data, GapReport gaps, string file)
     {
-        if (SkeletonPlans.TryMeshJoints(mesh, out string[]? joints))
+        if (mesh.BindPose.Count > 0 && !data.HasSkin)
         {
-            result.Add("jointNames", EngineValues.Texts(joints));
-        }
-        else if (mesh.BindPose.Count > 0)
-        {
-            gaps.Add(GapCategories.UnsupportedLayout, "mesh with skin data that no skinned mesh renderer references has no joint table", $"{file}: {mesh.Name.String}");
+            gaps.Add(GapCategories.SkeletonPlan, "mesh with bind poses and no bone weights", $"{file}: {mesh.Name.String}");
         }
         if (mesh.BindPose.Count > 0)
         {

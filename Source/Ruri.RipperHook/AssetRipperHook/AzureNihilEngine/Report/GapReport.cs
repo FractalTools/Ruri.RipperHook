@@ -53,7 +53,7 @@ internal sealed class GapReport
             return;
         }
         ConcurrentQueue<string> queue = samples.GetOrAdd(category, static _ => new ConcurrentDictionary<string, ConcurrentQueue<string>>(StringComparer.Ordinal)).GetOrAdd(key, static _ => new ConcurrentQueue<string>());
-        if (queue.Count < (category == GapCategories.SkeletonRefused ? int.MaxValue : SampleLimit))
+        if (queue.Count < (category is GapCategories.SkeletonRefused or GapCategories.SkeletonPlan ? int.MaxValue : SampleLimit))
         {
             queue.Enqueue(sample);
         }

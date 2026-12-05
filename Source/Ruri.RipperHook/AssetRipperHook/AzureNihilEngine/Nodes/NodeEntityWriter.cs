@@ -75,7 +75,7 @@ internal sealed class NodeEntityWriter(NodeFile nodes, Guid fileGuid, string sce
                 Merge(components, Convert(node, component, converter, disabled, owners));
             }
             BindRenderer(node, components, disabled);
-            BindSkinned(node, components);
+            BindSkinned(node, components, skeletons);
             if (joint)
             {
                 ObjectValue binding = new();
@@ -279,15 +279,16 @@ internal sealed class NodeEntityWriter(NodeFile nodes, Guid fileGuid, string sce
         ReportUnclaimed(filter.ClassName, filterFields, ["m_Mesh"]);
     }
 
-    private void BindSkinned(NodeObject node, ObjectValue components)
+    private void BindSkinned(NodeObject node, ObjectValue components, SkeletonFilePlan skeletons)
     {
         NodeComponent? renderer = node.Components.Find(static component => component.Component is ISkinnedMeshRenderer);
         if (renderer is null)
         {
             return;
         }
+        ISkinnedMeshRenderer typed = (ISkinnedMeshRenderer)renderer.Component;
         ObjectValue fields = FieldsOf(renderer.Component);
-        SkinnedBinding.Write(components, fields, gaps, $"{file}: {node.Name}");
+        SkinnedBinding.Write(components, fields, skeletons.Kinds.GetValueOrDefault(typed, SkinnedRenderKind.NotDrawn), skeletons.JointTables.GetValueOrDefault(typed), gaps, $"{file}: {node.Name}");
         ReportUnclaimed(renderer.ClassName, fields, SkinnedBinding.Claimed);
     }
 

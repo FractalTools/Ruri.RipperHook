@@ -4,9 +4,12 @@ using System.IO.Hashing;
 using System.Numerics;
 using System.Text;
 using AssetRipper.Assets;
+using AssetRipper.Numerics;
 using AssetRipper.SourceGenerated.Classes.ClassID_137;
 using AssetRipper.SourceGenerated.Classes.ClassID_4;
+using AssetRipper.SourceGenerated.Classes.ClassID_43;
 using AssetRipper.SourceGenerated.Classes.ClassID_95;
+using AssetRipper.SourceGenerated.Extensions;
 
 namespace Ruri.RipperHook.AzureNihilEngine;
 
@@ -38,8 +41,20 @@ internal sealed class SkeletonRoot
     public required HashSet<NodeObject> JointNodes { get; init; }
 }
 
+internal enum SkinnedRenderKind
+{
+    Skinned,
+    BlendOnly,
+    NotDrawn,
+    BindPosesWithoutWeights,
+}
+
 internal sealed class SkeletonFilePlan
 {
+    public Dictionary<ISkinnedMeshRenderer, SkinnedRenderKind> Kinds { get; } = new(ReferenceEqualityComparer.Instance);
+
+    public Dictionary<ISkinnedMeshRenderer, string[]> JointTables { get; } = new(ReferenceEqualityComparer.Instance);
+
     public Dictionary<NodeObject, SkeletonRoot> Roots { get; } = new(ReferenceEqualityComparer.Instance);
 
     public Dictionary<NodeObject, SkeletonRoot> Owners { get; } = new(ReferenceEqualityComparer.Instance);
@@ -57,12 +72,14 @@ internal static class SkeletonPlans
 {
     private static readonly object Gate = new();
     private static readonly Dictionary<NodeFile, SkeletonFilePlan> Plans = new(ReferenceEqualityComparer.Instance);
-    private static readonly Dictionary<IUnityObjectBase, string[]> MeshTables = new(ReferenceEqualityComparer.Instance);
+    private static readonly Dictionary<IUnityObjectBase, MeshSkin> MeshSkins = new(ReferenceEqualityComparer.Instance);
     private static readonly Dictionary<Guid, SkeletonAssetData> Assets = new();
     private static readonly HashSet<Guid> Written = new();
     private static Func<IReadOnlyList<(NodeFile File, string Where)>>? provider;
     private static bool built;
     private static int refusals;
+
+    private sealed record MeshSkin(int BindPoses, bool HasWeights, int BlendChannels, BoneWeight4[]? Skin);
 
     private sealed record SkinnedUse(NodeObject Node, ISkinnedMeshRenderer Renderer, NodeObject Root, List<NodeObject> Bones, List<NodeObject?> Slots);
 
@@ -79,7 +96,7 @@ internal static class SkeletonPlans
         lock (Gate)
         {
             Plans.Clear();
-            MeshTables.Clear();
+            MeshSkins.Clear();
             Assets.Clear();
             Written.Clear();
             built = false;
@@ -93,15 +110,6 @@ internal static class SkeletonPlans
         lock (Gate)
         {
             return Plans.TryGetValue(file, out SkeletonFilePlan? plan) ? plan : new SkeletonFilePlan();
-        }
-    }
-
-    public static bool TryMeshJoints(IUnityObjectBase mesh, [NotNullWhen(true)] out string[]? joints)
-    {
-        EnsureBuilt();
-        lock (Gate)
-        {
-            return MeshTables.TryGetValue(mesh, out joints);
         }
     }
 
@@ -119,7 +127,6 @@ internal static class SkeletonPlans
         {
             gaps.Add(GapCategories.SkeletonPlan, "skeleton roots", null, Plans.Values.Sum(static plan => plan.Roots.Count));
             gaps.Add(GapCategories.SkeletonPlan, "distinct skeleton assets", null, Assets.Count);
-            gaps.Add(GapCategories.SkeletonPlan, "meshes with a joint table", null, MeshTables.Count);
             gaps.Add(GapCategories.SkeletonPlan, "refused", null, refusals);
             return refusals;
         }
@@ -163,7 +170,7 @@ internal static class SkeletonPlans
         {
             foreach (NodeComponent component in node.Components)
             {
-                if (component.Component is ISkinnedMeshRenderer renderer && UseOf(node, renderer, byTransform, byKey, gaps, where) is { } use)
+                if (component.Component is ISkinnedMeshRenderer renderer && UseOf(node, renderer, byTransform, byKey, plan, gaps, where) is { } use)
                 {
                     uses.Add(use);
                 }
@@ -197,7 +204,7 @@ internal static class SkeletonPlans
         return plan;
     }
 
-    private static SkinnedUse? UseOf(NodeObject node, ISkinnedMeshRenderer renderer, Dictionary<IUnityObjectBase, NodeObject> byTransform, Dictionary<long, NodeObject> byKey, GapReport gaps, string where)
+    private static SkinnedUse? UseOf(NodeObject node, ISkinnedMeshRenderer renderer, Dictionary<IUnityObjectBase, NodeObject> byTransform, Dictionary<long, NodeObject> byKey, SkeletonFilePlan plan, GapReport gaps, string where)
     {
         string sample = $"{where}: {node.Name}";
         List<NodeObject> bones = new();
@@ -207,7 +214,6 @@ internal static class SkeletonPlans
             if (bone is null)
             {
                 slots.Add(null);
-                gaps.Add(GapCategories.SkeletonPlan, "bone slots left unassigned (kept as empty joint names)", sample);
                 continue;
             }
             if (!byTransform.TryGetValue(bone, out NodeObject? found))
@@ -218,10 +224,31 @@ internal static class SkeletonPlans
             bones.Add(found);
             slots.Add(found);
         }
-        if (bones.Count == 0)
+        MeshSkin skin = SkinOf(renderer.MeshP);
+        string detail = $"{sample} (mesh {renderer.MeshP?.GetBestName() ?? "none"}: {skin.BindPoses} bind poses, bone weights {(skin.HasWeights ? "yes" : "no")}, {skin.BlendChannels} blend shape channels, {slots.Count} bone slots, {bones.Count} assigned)";
+        if (skin.BindPoses > 0 && (bones.Count == 0 || slots.Count < skin.BindPoses))
         {
-            Refuse(gaps, "skinned mesh renderer without any assigned bone", $"{sample} ({slots.Count} bone entries, {renderer.BlendShapeWeights.Count} blend shape weights, mesh {renderer.MeshP?.GetBestName() ?? "none"})");
+            plan.Kinds[renderer] = SkinnedRenderKind.NotDrawn;
+            gaps.Add(GapCategories.SkeletonPlan, "not drawn by Unity: bind poses but no resolvable bone slot or fewer slots than bind poses", detail);
             return null;
+        }
+        if (skin.BindPoses == 0)
+        {
+            plan.Kinds[renderer] = SkinnedRenderKind.BlendOnly;
+            gaps.Add(GapCategories.SkeletonPlan, "no bind poses: no bone skinning, blend shapes only", detail);
+            return null;
+        }
+        if (!skin.HasWeights)
+        {
+            plan.Kinds[renderer] = SkinnedRenderKind.BindPosesWithoutWeights;
+            gaps.Add(GapCategories.SkeletonPlan, "bind poses without bone weights: renderer held back, not written", detail);
+            return null;
+        }
+        plan.Kinds[renderer] = SkinnedRenderKind.Skinned;
+        if (slots.Count != bones.Count)
+        {
+            gaps.Add(GapCategories.SkeletonPlan, "skinned renderer with empty bone slots (kept as empty joint names)", detail);
+            CountWeightsOnEmptySlots(skin, slots, gaps, detail);
         }
         NodeObject? common = CommonAncestor(bones, byKey);
         if (common is null)
@@ -248,6 +275,45 @@ internal static class SkeletonPlans
             return null;
         }
         return new SkinnedUse(node, renderer, deepest, bones, slots);
+    }
+
+    private static MeshSkin SkinOf(IMesh? mesh)
+    {
+        if (mesh is null)
+        {
+            return new MeshSkin(0, false, 0, null);
+        }
+        if (!MeshSkins.TryGetValue(mesh, out MeshSkin? skin))
+        {
+            bool readable = MeshData.TryMakeFromMesh(mesh, out MeshData data);
+            skin = new MeshSkin(mesh.BindPose.Count, readable && data.HasSkin, mesh.Has_Shapes() ? mesh.Shapes.Channels.Count : 0, readable && data.HasSkin ? data.Skin : null);
+            MeshSkins[mesh] = skin;
+        }
+        return skin;
+    }
+
+    private static void CountWeightsOnEmptySlots(MeshSkin skin, List<NodeObject?> slots, GapReport gaps, string detail)
+    {
+        if (skin.Skin is null)
+        {
+            return;
+        }
+        int weights = 0;
+        foreach (BoneWeight4 vertex in skin.Skin)
+        {
+            for (int influence = 0; influence < BoneWeight4.Count; influence++)
+            {
+                int index = vertex.Indices[influence];
+                if (vertex.Weights[influence] > 0f && (uint)index < (uint)slots.Count && slots[index] is null)
+                {
+                    weights++;
+                }
+            }
+        }
+        if (weights > 0)
+        {
+            gaps.Add(GapCategories.SkeletonPlan, "vertex weights that fall on empty bone slots", detail, weights);
+        }
     }
 
     private static NodeObject? ParentOf(NodeObject node, Dictionary<long, NodeObject> byKey)
@@ -357,7 +423,7 @@ internal static class SkeletonPlans
         }
         foreach (SkinnedUse use in uses)
         {
-            RegisterMesh(use, skeleton, gaps, where);
+            plan.JointTables[use.Renderer] = [.. use.Slots.Select(bone => bone is null ? string.Empty : paths[bone])];
         }
     }
 
@@ -422,28 +488,5 @@ internal static class SkeletonPlans
         };
         Assets.TryAdd(asset.Guid, asset);
         return asset;
-    }
-
-    private static void RegisterMesh(SkinnedUse use, SkeletonRoot skeleton, GapReport gaps, string where)
-    {
-        if (use.Renderer.MeshP is not { } mesh)
-        {
-            return;
-        }
-        string[] table = [.. use.Slots.Select(bone => bone is null ? string.Empty : skeleton.JointPath[bone])];
-        if (MeshTables.TryGetValue(mesh, out string[]? existing))
-        {
-            if (!existing.AsSpan().SequenceEqual(table))
-            {
-                int first = 0;
-                while (first < existing.Length && first < table.Length && existing[first] == table[first])
-                {
-                    first++;
-                }
-                Refuse(gaps, "mesh is used with two different joint tables", $"{where}: {use.Node.Name} (mesh {mesh.GetBestName()}, {existing.Length} vs {table.Length} joints, first difference at {first}: '{(first < existing.Length ? existing[first] : "(end)")}' vs '{(first < table.Length ? table[first] : "(end)")}')");
-            }
-            return;
-        }
-        MeshTables[mesh] = table;
     }
 }
