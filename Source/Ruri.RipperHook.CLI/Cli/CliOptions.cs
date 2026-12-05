@@ -63,15 +63,6 @@ internal sealed class CliOptions
     public string[] SourceOptions { get; init; } = [];
     public string[] Modules { get; init; } = [];
 
-    public string? AzureNihilEngineInput { get; init; }
-
-    public string? AzureNihilEngineMapping { get; init; }
-
-    public string? AzureNihilEngineTypes { get; init; }
-
-    public string? AzureNihilEngineGapReport { get; init; }
-
-    public string? AzureNihilEnginePackages { get; init; }
 }
 
 internal sealed class CliOptionsBinder : BinderBase<CliOptions>
@@ -122,16 +113,6 @@ internal sealed class CliOptionsBinder : BinderBase<CliOptions>
 
     public Option<string[]> SourceOptionOption { get; }
     public Option<string[]> ModuleOption { get; }
-
-    public Option<string?> AzureNihilEngineOption { get; }
-
-    public Option<string?> AzureNihilEngineMappingOption { get; }
-
-    public Option<string?> AzureNihilEngineTypesOption { get; }
-
-    public Option<string?> AzureNihilEngineGapReportOption { get; }
-
-    public Option<string?> AzureNihilEnginePackagesOption { get; }
 
     public Argument<string[]> Passthrough { get; }
 
@@ -246,18 +227,6 @@ internal sealed class CliOptionsBinder : BinderBase<CliOptions>
         DataOutOption = new Option<string?>("--data-out",
             "Write a blob dataset's bytes to this file instead of printing a table "
             + "(e.g. --data core.bundle.standard --data-arg bundle=<path> --data-out out.ab).");
-        AzureNihilEngineOption = new Option<string?>("--azure-nihil-engine",
-            "Convert this Unity project folder or game install into AzureNihilEngine data under --export: SE and mesh/material JSON, JSON .meta files "
-            + "(guids kept, references as {fileID, guid, type}), binary payloads copied beside them, and AzureNihilEngineGapReport.json. "
-            + "A folder holding Assets and ProjectSettings is read as a Unity YAML project; anything else is read as a game install.");
-        AzureNihilEngineMappingOption = new Option<string?>("--azure-nihil-engine-mapping",
-            "With --azure-nihil-engine: a mapping table JSON to use instead of the embedded one (Unity class -> engine type, field renames, importer handling).");
-        AzureNihilEngineTypesOption = new Option<string?>("--azure-nihil-engine-types",
-            "With --azure-nihil-engine: an engine type tree .tpk (Ruri.Tpk --azurenihilengine) to use instead of the embedded one.");
-        AzureNihilEngineGapReportOption = new Option<string?>("--azure-nihil-engine-gap-report",
-            "With --azure-nihil-engine: where to write the gap report JSON; default <export>/AzureNihilEngineGapReport.json.");
-        AzureNihilEnginePackagesOption = new Option<string?>("--azure-nihil-engine-packages",
-            "With --azure-nihil-engine on a Unity YAML project: the package cache folder (Library/PackageCache of the project) whose packages resolve the scripts and YAML assets the project refers to; default <project>/Library/PackageCache when it exists.");
         Passthrough = new Argument<string[]>("passthrough", () => [], "Forwarded to AssetRipper Web UI when --load is omitted.");
         Passthrough.Arity = ArgumentArity.ZeroOrMore;
     }
@@ -297,11 +266,6 @@ internal sealed class CliOptionsBinder : BinderBase<CliOptions>
             ExportStandardBundleOption,
             SourceOptionOption,
             ModuleOption,
-            AzureNihilEngineOption,
-            AzureNihilEngineMappingOption,
-            AzureNihilEngineTypesOption,
-            AzureNihilEngineGapReportOption,
-            AzureNihilEnginePackagesOption,
             Passthrough,
         };
         return root;
@@ -310,11 +274,10 @@ internal sealed class CliOptionsBinder : BinderBase<CliOptions>
     protected override CliOptions GetBoundValue(BindingContext bindingContext)
     {
         var pr = bindingContext.ParseResult;
-        string? azureNihilEngineInput = pr.GetValueForOption(AzureNihilEngineOption);
         return new CliOptions
         {
             Hooks = pr.GetValueForOption(Hook) ?? [],
-            LoadPaths = azureNihilEngineInput is { Length: > 0 } ? [azureNihilEngineInput] : pr.GetValueForOption(Load) ?? [],
+            LoadPaths = pr.GetValueForOption(Load) ?? [],
             ExportPath = pr.GetValueForOption(Export),
             ListHooks = pr.GetValueForOption(ListHooks),
             Types = pr.GetValueForOption(Types) ?? [],
@@ -343,11 +306,6 @@ internal sealed class CliOptionsBinder : BinderBase<CliOptions>
             ExportStandardBundlePath = pr.GetValueForOption(ExportStandardBundleOption),
             SourceOptions = pr.GetValueForOption(SourceOptionOption) ?? [],
             Modules = pr.GetValueForOption(ModuleOption) ?? [],
-            AzureNihilEngineInput = azureNihilEngineInput,
-            AzureNihilEngineMapping = pr.GetValueForOption(AzureNihilEngineMappingOption),
-            AzureNihilEngineTypes = pr.GetValueForOption(AzureNihilEngineTypesOption),
-            AzureNihilEngineGapReport = pr.GetValueForOption(AzureNihilEngineGapReportOption),
-            AzureNihilEnginePackages = pr.GetValueForOption(AzureNihilEnginePackagesOption),
             DatasetList = pr.GetValueForOption(DataListOption),
             Passthrough = pr.GetValueForArgument(Passthrough) ?? [],
         };

@@ -15,5 +15,8 @@ namespace Ruri.Hook.Attributes
     public abstract class FeatureHookAttribute : Attribute
     {
         public abstract string Name { get; }
+
+        /// <summary>The features this one needs active: a host enabling it gets them with it, transitively (<see cref="Core.HookCatalog.Closure"/>).</summary>
+        public string[] Requires { get; set; } = Array.Empty<string>();
     }
 }

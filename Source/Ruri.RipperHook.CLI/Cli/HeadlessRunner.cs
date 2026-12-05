@@ -349,7 +349,7 @@ internal static class HeadlessRunner
         foreach (string raw in loadPaths)
         {
             if (string.IsNullOrWhiteSpace(raw)) continue;
-            if (Directory.Exists(raw) && Ruri.RipperHook.AzureNihilEngine.UnityProjectLayout.IsProjectRoot(raw))
+            if (Directory.Exists(raw) && UnityProject.IsRoot(raw))
             {
                 result.Add(raw);
             }

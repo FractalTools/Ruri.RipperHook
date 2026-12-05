@@ -61,6 +61,11 @@ namespace Ruri.Hook
             {
                 HookInlining.ReserveDeclared();
 
+                foreach (string required in HookCatalog.Closure(config.EnabledHooks))
+                {
+                    config.EnabledHooks.Add(required);
+                }
+
                 List<string> features = new();
                 string? decoder = null;
 

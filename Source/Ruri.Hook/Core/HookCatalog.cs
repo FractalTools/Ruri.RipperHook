@@ -45,11 +45,14 @@ public sealed class FeatureHook
     {
         Type = type;
         Name = attribute.Name;
+        Requires = attribute.Requires;
     }
 
     public Type Type { get; }
 
     public string Name { get; }
+
+    public IReadOnlyList<string> Requires { get; }
 
     public override string ToString() => Name;
 }
@@ -205,6 +208,25 @@ public static class HookCatalog
     }
 
     public static bool IsFeature(string hookId) => FeatureByName(hookId) is not null;
+
+    /// <summary>The hooks that must be active for <paramref name="hookIds"/>: the ids themselves and every feature they require, transitively.</summary>
+    public static HashSet<string> Closure(IEnumerable<string> hookIds)
+    {
+        HashSet<string> closure = new(StringComparer.OrdinalIgnoreCase);
+        Stack<string> pending = new(hookIds);
+        while (pending.Count > 0)
+        {
+            string hookId = pending.Pop();
+            if (closure.Add(hookId) && FeatureByName(hookId) is { } feature)
+            {
+                foreach (string required in feature.Requires)
+                {
+                    pending.Push(required);
+                }
+            }
+        }
+        return closure;
+    }
 
     /// <summary>
     /// Every class that can undo a game's own transform on the files it publishes -- asked in

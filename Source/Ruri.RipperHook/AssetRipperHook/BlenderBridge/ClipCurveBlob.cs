@@ -11,7 +11,6 @@ using Ruri.RipperHook.Animation;
 using Ruri.RipperHook.BlenderBridge.Conversion;
 using Ruri.RipperHook.BlenderBridge.Statements;
 using Ruri.RipperHook.Humanoid;
-using Ruri.RipperHook.AzureNihilEngine;
 using System.Runtime.InteropServices;
 using System.Text.Json;
 using System.Text.Json.Nodes;
@@ -234,7 +233,7 @@ public static class ClipCurveBlob
         void Count(string kind, int keys, int dimensions, string path, string? attr = null, int classId = 0, IMonoScript? script = null,
             string? className = null, int? preWrap = null, int? postWrap = null, bool weighted = false)
         {
-            (string? component, string[]? members) = kind == "float" ? EngineProperty(script, className, attr) : KindBinding(kind);
+            (string? component, string[]? members) = kind == "float" ? Binder?.OfProperty(script, className, attr) ?? (null, null) : KindBinding(kind);
             index.Add(new CurveIndexEntry(kind, path, attr, classId, keys, totalFloats, component, members, preWrap, postWrap, weighted));
             totalFloats += keys + 3L * keys * dimensions + (weighted ? (2L * dimensions + 1L) * keys : 0L);
         }
@@ -338,35 +337,10 @@ public static class ClipCurveBlob
         };
     }
 
-    /// <summary>The engine component and member a float curve drives, as the tables state them: a script the record table has a row for
-    /// is the component of that row and the field whose claim is the curve's member; any other script, and a native class, is the row
-    /// the mapping table's curve properties give its full name or class name. A curve neither table claims has no counterpart in the
-    /// engine and states none.</summary>
-    internal static (string? Component, string[]? Members) EngineProperty(IMonoScript? script, string? className, string? attribute)
-    {
-        if (attribute is null)
-        {
-            return (null, null);
-        }
-        if (script is null)
-        {
-            return className is null ? (null, null) : MappedProperty(className, attribute);
-        }
-        if (AzureNihilEngineSession.Records.TryFind(script, out RecordClass? row) && row.Component is { } component)
-        {
-            string? field = row.Fields.FirstOrDefault(pair => pair.Value.From == attribute).Key;
-            return field is null ? (null, null) : (component, [field]);
-        }
-        string scriptName = script.Namespace.String.Length == 0 ? script.ClassName_R.String : script.Namespace.String + "." + script.ClassName_R.String;
-        return MappedProperty(scriptName, attribute);
-    }
+    /// <summary>The binder of the target engine a host registered; none states no component and member for any curve.</summary>
+    internal static IClipCurveBinder? Binder { get; set; }
 
-    private static (string? Component, string[]? Members) MappedProperty(string typeName, string attribute) =>
-        AzureNihilEngineSession.Mapping.TryCurveMember(typeName, attribute, out string? component, out string? member) ? (component, [member]) : (null, null);
-
-    /// <summary>The engine component and the member each axis drives of a transform curve kind, as the mapping table's curve kinds state them.</summary>
-    private static (string? Component, string[]? Members) KindBinding(string kind) =>
-        AzureNihilEngineSession.Mapping.TryCurveKind(kind, out CurveKindRow? row) ? (row.Component, row.Members) : (null, null);
+    private static (string? Component, string[]? Members) KindBinding(string kind) => Binder?.OfKind(kind) ?? (null, null);
 
     /// <summary>The weight a key states when its version of the engine states none: the third the engine fills a new key with.</summary>
     private const float DefaultWeight = 1f / 3f;

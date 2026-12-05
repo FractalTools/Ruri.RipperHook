@@ -7,7 +7,6 @@ public enum CustomEngineType : byte
     ExAstris = 4,
     Endfield = 5,
     UnrealEngine = 6,
-    AzureNihilEngine = 7,
 
     Max = 255,
 }

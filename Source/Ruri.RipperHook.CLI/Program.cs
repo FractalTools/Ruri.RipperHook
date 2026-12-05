@@ -9,7 +9,6 @@ using Ruri.Hook.Core;
 using Ruri.RipperHook;
 using Ruri.RipperHook.CabMapping;
 using Ruri.RipperHook.BlenderBridge.Install;
-using Ruri.RipperHook.AzureNihilEngine;
 
 namespace Ruri.RipperHook.CLI;
 
@@ -100,7 +99,7 @@ internal static class Program
         {
             config.EnabledHooks.Add(id);
         }
-        bool unityProject = opts.AzureNihilEngineInput is { Length: > 0 } input && UnityProjectLayout.IsProjectRoot(input);
+        bool unityProject = opts.LoadPaths.Length > 0 && UnityProject.IsRoot(opts.LoadPaths[0]);
         string gameRoot = opts.LoadPaths.Length == 0 || unityProject
             ? string.Empty
             : InstallProbe.RootOf(opts.LoadPaths[0]) ?? opts.LoadPaths[0];
@@ -109,16 +108,6 @@ internal static class Program
             AddInstallDecoder(config, gameRoot);
         }
         config.EnabledHooks.Add("SkipStreamingAssetsCopy");
-        if (opts.AzureNihilEngineInput is { Length: > 0 })
-        {
-            AzureNihilEngineSession.Configure(opts.AzureNihilEngineMapping, opts.AzureNihilEngineGapReport, opts.AzureNihilEngineTypes, opts.AzureNihilEnginePackages);
-            config.EnabledHooks.Add("AzureNihilEngine");
-            config.EnabledHooks.Add("StaticMeshSeparation");
-            if (unityProject)
-            {
-                config.EnabledHooks.Add("UnityYamlProject");
-            }
-        }
         if (opts.LoadTypes.Length > 0)
         {
             config.EnabledHooks.Add("TypeFilterExport");
