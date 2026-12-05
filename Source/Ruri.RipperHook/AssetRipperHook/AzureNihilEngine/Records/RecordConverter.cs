@@ -66,6 +66,13 @@ internal sealed class RecordConverter(RecordTable table, AzureNihilEngineMapping
                 state.Containers.Add(path[..separator]);
             }
         }
+        foreach (string path in row.Ignore.Except(row.IgnoreReferences))
+        {
+            if (Navigate(entry.Fields, path) is { } dropped)
+            {
+                gaps.AuditListed($"{entry.ClassName}.{path}", dropped, file);
+            }
+        }
 
         SourceContext root = new(entry.Fields, null, entry.HostName, entry.Children, 0, entry.Enabled, entry.Sibling);
         ObjectValue components = new();
@@ -395,6 +402,13 @@ internal sealed class RecordConverter(RecordTable table, AzureNihilEngineMapping
         claimed = used.Count;
         if (strict)
         {
+            foreach (string member in plan.Ignore)
+            {
+                if (source.TryGet(member, out Value? dropped))
+                {
+                    gaps.AuditListed($"{state.Entry.ClassName}.{Combine(path, member)}", dropped, file);
+                }
+            }
             used.UnionWith(plan.Ignore);
             ReportUnclaimed(source, path, used, state);
         }
@@ -590,7 +604,7 @@ internal sealed class RecordConverter(RecordTable table, AzureNihilEngineMapping
                     continue;
                 }
             }
-            gaps.Add(GapCategories.IgnoredField, $"{state.Entry.ClassName}.{child}", file);
+            gaps.AddUnclaimed(mapping, state.Entry.ClassName, child, entry.Value, file);
         }
     }
 

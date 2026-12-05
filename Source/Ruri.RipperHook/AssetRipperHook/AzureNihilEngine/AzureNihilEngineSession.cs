@@ -68,6 +68,7 @@ public static class AzureNihilEngineSession
             ReferenceLedger.Reset();
             NameCaseGuard.Reset();
             SkeletonPlans.Reset();
+            ClipAvatars.Reset();
         }
     }
 

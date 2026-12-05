@@ -43,7 +43,10 @@ internal sealed class YamlStructureFiller(
             string? fieldName = mapping.ResolveField(type.Name, entry.Key, index.ContainsKey, () => index.Keys);
             if (fieldName is null)
             {
-                gaps.Add(GapCategories.IgnoredField, $"{type.Name}.{entry.Key}", collection.Entry.RelativePath);
+                if (!mapping.IsIgnoredField(type.Name, entry.Key))
+                {
+                    gaps.Add(GapCategories.IgnoredField, $"{type.Name}.{entry.Key}", collection.Entry.RelativePath);
+                }
                 continue;
             }
             int fieldIndex = index[fieldName];

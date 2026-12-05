@@ -298,7 +298,7 @@ internal sealed class NodeEntityWriter(NodeFile nodes, Guid fileGuid, string sce
         {
             if (!mapping.IsBookkeeping(field.Key) && Array.IndexOf(claimed, field.Key) < 0)
             {
-                gaps.Add(GapCategories.IgnoredField, $"{className}.{field.Key}", file);
+                gaps.AddUnclaimed(mapping, className, field.Key, field.Value, file);
             }
         }
     }

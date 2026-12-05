@@ -1,4 +1,5 @@
 using System.Collections.Concurrent;
+using System.Globalization;
 using AssetRipper.IO.Files;
 
 namespace Ruri.RipperHook.AzureNihilEngine;
@@ -12,6 +13,11 @@ internal static class GapCategories
     public const string CaseCollidingName = "caseCollidingNames";
     public const string NameValues = "distinctNameValues";
     public const string RecordPlanDrift = "recordPlanDrift";
+    public const string IgnoredAssetReference = "ignoredAssetReferences";
+    public const string IgnoredValue = "ignoredFieldValues";
+    public const string ListedReference = "listedIgnoreReferences";
+    public const string ClipPlan = "clipPlan";
+    public const string ClipRefused = "clipRefused";
     public const string SkeletonPlan = "skeletonPlan";
     public const string SkeletonRefused = "skeletonRefused";
     public const string NoEngineType = "noEngineType";
@@ -36,6 +42,7 @@ internal sealed class GapReport
     public const string FileName = "AzureNihilEngineGapReport.json";
 
     private const int SampleLimit = 25;
+    private const int MaximumShown = 160;
 
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, int>> counts = new(StringComparer.Ordinal);
     private readonly ConcurrentDictionary<string, ConcurrentDictionary<string, ConcurrentQueue<string>>> samples = new(StringComparer.Ordinal);
@@ -53,10 +60,73 @@ internal sealed class GapReport
             return;
         }
         ConcurrentQueue<string> queue = samples.GetOrAdd(category, static _ => new ConcurrentDictionary<string, ConcurrentQueue<string>>(StringComparer.Ordinal)).GetOrAdd(key, static _ => new ConcurrentQueue<string>());
-        if (queue.Count < (category is GapCategories.SkeletonRefused or GapCategories.SkeletonPlan ? int.MaxValue : SampleLimit))
+        if (queue.Count < (category is GapCategories.SkeletonRefused or GapCategories.SkeletonPlan or GapCategories.ClipPlan or GapCategories.ClipRefused ? int.MaxValue : SampleLimit))
         {
             queue.Enqueue(sample);
         }
+    }
+
+    public void AddUnclaimed(AzureNihilEngineMapping mapping, string className, string field, Value value, string where)
+    {
+        if (mapping.IsIgnoredField(className, field))
+        {
+            AuditListed($"{className}.{field}", value, where);
+            return;
+        }
+        string key = $"{className}.{field}";
+        Add(GapCategories.IgnoredField, key, where);
+        if (HoldsReference(value))
+        {
+            Add(GapCategories.IgnoredAssetReference, key, where);
+        }
+        Add(GapCategories.IgnoredValue, $"{key} = {ShownOf(value)}");
+    }
+
+    public void AuditListed(string key, Value value, string where)
+    {
+        if (FirstReference(value) is { } reference)
+        {
+            Add(GapCategories.ListedReference, key, $"{where} -> {reference.ComponentType} {reference.Target}");
+        }
+    }
+
+    private static ReferenceValue? FirstReference(Value value) => value switch
+    {
+        ReferenceValue { IsNull: false, IsLocal: false } reference => reference,
+        ArrayValue array => array.Items.Select(FirstReference).FirstOrDefault(static found => found is not null),
+        ObjectValue entity => entity.Fields.Select(static field => FirstReference(field.Value)).FirstOrDefault(static found => found is not null),
+        _ => null,
+    };
+
+    private static string ShownOf(Value value)
+    {
+        string text = value switch
+        {
+            ScalarValue { Kind: ScalarKind.Text } scalar => scalar.Text,
+            ScalarValue { Kind: ScalarKind.Bytes } scalar => $"{scalar.Bytes.Length} bytes",
+            ScalarValue { Kind: ScalarKind.Single or ScalarKind.Double } scalar => scalar.Floating.ToString("R", CultureInfo.InvariantCulture),
+            ScalarValue { Kind: ScalarKind.Unsigned } scalar => scalar.Unsigned.ToString(CultureInfo.InvariantCulture),
+            ScalarValue scalar => scalar.Signed.ToString(CultureInfo.InvariantCulture),
+            ReferenceValue { IsNull: true } => "null",
+            ReferenceValue => "reference",
+            ArrayValue array => $"[{string.Join(",", array.Items.Select(ShownOf))}]",
+            ObjectValue entity => $"{{{string.Join(",", entity.Fields.Select(static field => $"{field.Key}:{ShownOf(field.Value)}"))}}}",
+            _ => string.Empty,
+        };
+        return text.Length > MaximumShown ? text[..MaximumShown] + "..." : text;
+    }
+
+    private static bool HoldsReference(Value value) => value switch
+    {
+        ReferenceValue reference => !reference.IsNull,
+        ArrayValue array => array.Items.Exists(HoldsReference),
+        ObjectValue entity => entity.Fields.Any(static field => HoldsReference(field.Value)),
+        _ => false,
+    };
+
+    public int CountOf(string category)
+    {
+        return counts.TryGetValue(category, out ConcurrentDictionary<string, int>? bucket) ? bucket.Values.Sum() : 0;
     }
 
     public ObjectValue ToValue()

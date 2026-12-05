@@ -301,7 +301,7 @@ public static class HumanoidClipGenericizer
         }
     }
 
-    private static List<(string, HermiteCurve)> CollectMuscleChannels(IAnimationClip clip)
+    internal static List<(string, HermiteCurve)> CollectMuscleChannels(IAnimationClip clip)
     {
         List<(string, HermiteCurve)> channels = new();
         foreach (IFloatCurve floatCurve in clip.FloatCurves_C74)

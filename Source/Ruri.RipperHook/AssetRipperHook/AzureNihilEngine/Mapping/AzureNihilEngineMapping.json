@@ -368,7 +368,7 @@
     "Texture2D": { "kind": "Payload" },
     "AudioClip": { "kind": "Payload" },
     "Font": { "kind": "Payload" },
-    "AnimationClip": { "kind": "Reserved", "extension": "anim" },
+    "AnimationClip": { "kind": "Container", "extension": "anim" },
     "AnimatorController": { "kind": "Reserved", "extension": "controller" },
     "AnimatorOverrideController": { "kind": "Reserved", "extension": "overrideController" },
     "AudioMixerController": { "kind": "Container", "extension": "mixer" },
@@ -421,6 +421,10 @@
     },
     "Ruri.ComponentSpace.StructurePoolSC": { "fallback": "reserve" }
   },
+  "classBases": {
+    "MeshRenderer": "Renderer",
+    "SkinnedMeshRenderer": "Renderer"
+  },
   "ignoredFields": {
     "GraphicsSettings": [
       "m_LightsUseLinearIntensity",
@@ -451,6 +455,82 @@
       "m_AllowLocking",
       "m_LockedProperties",
       "stringTagMap"
+    ],
+    "Renderer": [
+      "m_AutoUVMaxAngle",
+      "m_AutoUVMaxDistance",
+      "m_DynamicOccludee",
+      "m_IgnoreNormalsForChartDetection",
+      "m_ImportantGI",
+      "m_LightProbeUsage",
+      "m_LightProbeVolumeOverride",
+      "m_LightmapParameters",
+      "m_MinimumChartSize",
+      "m_MotionVectors",
+      "m_PreserveUVs",
+      "m_ProbeAnchor",
+      "m_RayTraceProcedural",
+      "m_RayTracingMode",
+      "m_ReceiveGI",
+      "m_ReceiveShadows",
+      "m_ReflectionProbeUsage",
+      "m_RendererPriority",
+      "m_RenderingLayerMask",
+      "m_ScaleInLightmap",
+      "m_SelectedEditorRenderState",
+      "m_SortingLayer",
+      "m_SortingLayerID",
+      "m_SortingOrder",
+      "m_StaticBatchInfo",
+      "m_StaticBatchRoot",
+      "m_StaticShadowCaster",
+      "m_StitchLightmapSeams"
+    ],
+    "MeshRenderer": [
+      "m_AdditionalVertexStreams"
+    ],
+    "SkinnedMeshRenderer": [
+      "m_AABB",
+      "m_DirtyAABB",
+      "m_Quality",
+      "m_SkinnedMotionVectors",
+      "m_UpdateWhenOffscreen"
+    ],
+    "Light": [
+      "m_BounceIntensity",
+      "m_BoundingSphereOverride",
+      "m_Cookie",
+      "m_CookieSize",
+      "m_CullingMask",
+      "m_DrawHalo",
+      "m_Flare",
+      "m_LightShadowCasterMode",
+      "m_Lightmapping",
+      "m_RenderMode",
+      "m_RenderingLayerMask",
+      "m_ShadowAngle",
+      "m_ShadowRadius",
+      "m_Shadows.m_Bias",
+      "m_Shadows.m_CullingMatrixOverride",
+      "m_Shadows.m_CustomResolution",
+      "m_Shadows.m_NormalBias",
+      "m_Shadows.m_Resolution",
+      "m_Shadows.m_UseCullingMatrixOverride",
+      "m_Shape",
+      "m_UseBoundingSphereOverride",
+      "m_UseViewFrustumForShadowCasterCull"
+    ],
+    "AudioSource": [
+      "BypassEffects",
+      "BypassListenerEffects",
+      "BypassReverbZones",
+      "Pan2D",
+      "Spatialize",
+      "SpatializePostEffects",
+      "panLevelCustomCurve.m_Curve[].tangentMode",
+      "reverbZoneMixCustomCurve",
+      "rolloffCustomCurve.m_Curve[].tangentMode",
+      "spreadCustomCurve"
     ]
   },
   "importerByExtension": {

@@ -11,7 +11,7 @@ internal sealed class ReferenceResolver(IExportContainer container, AzureNihilEn
 {
     public ReferenceValue Local(long fileId)
     {
-        return ReferenceValue.To(fileGuid, fileId, entry?.IsMain(fileId) ?? ObjectGuid.IsMainByStride(fileId));
+        return ReferenceValue.To(fileGuid, fileId, entry?.IsMain(fileId) ?? ObjectGuid.IsMainByStride(fileId)).AsLocal();
     }
 
     public Value Resolve(AssetCollection origin, int fileIndex, long pathId, Type targetType, string where)

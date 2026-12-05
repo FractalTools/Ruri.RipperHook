@@ -113,6 +113,15 @@ internal static class SkeletonPlans
         }
     }
 
+    public static bool IsJointPath(string path)
+    {
+        EnsureBuilt();
+        lock (Gate)
+        {
+            return Assets.Values.Any(asset => Array.IndexOf(asset.Paths, path) >= 0);
+        }
+    }
+
     public static bool TakeUnwritten(SkeletonAssetData asset)
     {
         lock (Gate)

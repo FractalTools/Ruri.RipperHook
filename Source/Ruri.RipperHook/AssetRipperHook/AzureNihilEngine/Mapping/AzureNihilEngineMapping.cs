@@ -1,6 +1,7 @@
 using System.Collections.Concurrent;
 using System.Reflection;
 using System.Text.Json;
+using System.Text.RegularExpressions;
 using System.Text.Json.Serialization;
 
 namespace Ruri.RipperHook.AzureNihilEngine;
@@ -75,6 +76,8 @@ internal sealed class AzureNihilEngineMapping
 
     private static readonly ClassRow ReservedRow = new();
 
+    private static readonly Regex ArrayIndex = new(@"\[\d+\]", RegexOptions.Compiled);
+
     private static readonly JsonSerializerOptions Options = new()
     {
         PropertyNameCaseInsensitive = true,
@@ -134,6 +137,8 @@ internal sealed class AzureNihilEngineMapping
     public Dictionary<string, Dictionary<string, string>> FieldRenames { get; init; } = new();
 
     public Dictionary<string, string[]> IgnoredFields { get; init; } = new();
+
+    public Dictionary<string, string> ClassBases { get; init; } = new();
 
     public Dictionary<string, ImporterKind> Importers { get; init; } = new();
 
@@ -197,7 +202,15 @@ internal sealed class AzureNihilEngineMapping
     public bool IsIgnoredField(string unityClassName, string fieldName)
     {
         ignored ??= IgnoredFields.ToDictionary(static pair => pair.Key, static pair => new HashSet<string>(pair.Value, StringComparer.Ordinal), StringComparer.Ordinal);
-        return ignored.TryGetValue(unityClassName, out HashSet<string>? names) && names.Contains(fieldName);
+        string generic = ArrayIndex.Replace(fieldName, "[]");
+        for (string? name = unityClassName; name is not null; name = ClassBases.GetValueOrDefault(name))
+        {
+            if (ignored.TryGetValue(name, out HashSet<string>? names) && (names.Contains(fieldName) || names.Contains(generic)))
+            {
+                return true;
+            }
+        }
+        return false;
     }
 
     public bool IsMetaTextKey(string key)

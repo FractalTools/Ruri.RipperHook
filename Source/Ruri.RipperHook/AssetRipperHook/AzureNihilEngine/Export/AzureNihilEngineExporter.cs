@@ -7,6 +7,7 @@ using AssetRipper.SourceGenerated.Classes.ClassID_1120;
 using AssetRipper.SourceGenerated.Classes.ClassID_114;
 using AssetRipper.SourceGenerated.Classes.ClassID_128;
 using AssetRipper.SourceGenerated.Classes.ClassID_240;
+using AssetRipper.SourceGenerated.Classes.ClassID_74;
 
 namespace Ruri.RipperHook.AzureNihilEngine;
 
@@ -39,6 +40,11 @@ internal sealed class AzureNihilEngineExporter(AzureNihilEngineMapping mapping, 
                 exportCollection = mixers;
                 return true;
             }
+        }
+        if (asset is IAnimationClip clip && mapping.RowOf(clip.ClassName).Kind == ClassKind.Container)
+        {
+            exportCollection = new ClipFileCollection(this, clip, mapping, records, gaps);
+            return true;
         }
         if (asset.MainAsset is ILightingDataAsset)
         {

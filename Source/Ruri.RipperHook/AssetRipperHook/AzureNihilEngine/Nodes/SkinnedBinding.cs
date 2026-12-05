@@ -10,8 +10,10 @@ internal static class SkinnedBinding
     private const string MaterialsKey = "m_Materials";
     private const string EnabledKey = "m_Enabled";
     private const string BlendWeightsKey = "m_BlendShapeWeights";
+    private const string BonesKey = "m_Bones";
+    private const string RootBoneKey = "m_RootBone";
 
-    public static readonly string[] Claimed = [MeshKey, MaterialsKey, EnabledKey, BlendWeightsKey, "m_CastShadows"];
+    public static readonly string[] Claimed = [MeshKey, MaterialsKey, EnabledKey, BlendWeightsKey, BonesKey, RootBoneKey, "m_CastShadows"];
 
     public static void Write(ObjectValue components, ObjectValue renderer, SkinnedRenderKind kind, string[]? joints, GapReport gaps, string where)
     {

@@ -12,9 +12,10 @@ internal static class ScriptIdentity
             reason = "script has no class name";
             return false;
         }
-        if (@namespace.Length > 0 && types.TryGet(@namespace + "." + className, out engineClass))
+        if (@namespace.Length > 0)
         {
-            return true;
+            reason = $"{@namespace}.{className}: no engine class of that name";
+            return types.TryGet(@namespace + "." + className, out engineClass);
         }
         IReadOnlyList<string> candidates = types.FullNamesOfSimpleName(className);
         if (candidates.Count == 1 && types.TryGet(candidates[0], out engineClass))

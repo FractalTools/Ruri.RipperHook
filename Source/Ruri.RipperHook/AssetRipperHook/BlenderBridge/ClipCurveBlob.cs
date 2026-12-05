@@ -342,7 +342,7 @@ public static class ClipCurveBlob
     /// is the component of that row and the field whose claim is the curve's member; any other script, and a native class, is the row
     /// the mapping table's curve properties give its full name or class name. A curve neither table claims has no counterpart in the
     /// engine and states none.</summary>
-    private static (string? Component, string[]? Members) EngineProperty(IMonoScript? script, string? className, string? attribute)
+    internal static (string? Component, string[]? Members) EngineProperty(IMonoScript? script, string? className, string? attribute)
     {
         if (attribute is null)
         {
@@ -451,7 +451,7 @@ public static class ClipCurveBlob
 
     /// <summary>The class name of the native class a float curve drives, or null for a script's class (the script states itself) and
     /// for an id no class has.</summary>
-    private static string? NativeClassName(int classId) =>
+    internal static string? NativeClassName(int classId) =>
         classId != (int)AssetRipper.SourceGenerated.ClassIDType.MonoBehaviour
         && Enum.IsDefined(typeof(AssetRipper.SourceGenerated.ClassIDType), classId)
             ? ((AssetRipper.SourceGenerated.ClassIDType)classId).ToString()

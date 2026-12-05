@@ -14,7 +14,7 @@ internal sealed class NodeFile(long rootKey, bool isScene, IReadOnlyList<NodeObj
 
     public long KeyOf(IUnityObjectBase asset) => hosts.GetValueOrDefault(asset, asset.PathID);
 
-    public ReferenceValue Reference(Guid fileGuid, long key) => ReferenceValue.To(fileGuid, key, key == RootKey);
+    public ReferenceValue Reference(Guid fileGuid, long key) => ReferenceValue.To(fileGuid, key, key == RootKey).AsLocal();
 
     public string NameOf(NodeObject node) => (names ??= UniqueNames()).GetValueOrDefault(node.Key, string.Empty);
 

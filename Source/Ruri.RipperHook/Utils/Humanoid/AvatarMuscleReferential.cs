@@ -65,6 +65,13 @@ public sealed class AvatarMuscleReferential
         return head is "RootT" or "RootQ" or "MotionT" or "MotionQ";
     }
 
+    public static bool IsGoalAttribute(string attribute)
+    {
+        int dot = attribute.IndexOf('.');
+        ReadOnlySpan<char> head = dot < 0 ? attribute : attribute.AsSpan(0, dot);
+        return head is "LeftFootT" or "LeftFootQ" or "RightFootT" or "RightFootQ" or "LeftHandT" or "LeftHandQ" or "RightHandT" or "RightHandQ";
+    }
+
     public static AvatarMuscleReferential? TryCreate(IAvatar avatar) =>
         TryCreate(AvatarRigInput.FromAvatar(avatar));
 

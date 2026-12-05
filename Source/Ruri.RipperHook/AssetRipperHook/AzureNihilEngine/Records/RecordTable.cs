@@ -126,6 +126,8 @@ internal sealed class RecordClass
 
     public string[] Ignore { get; init; } = [];
 
+    public string[] IgnoreReferences { get; init; } = [];
+
     public Dictionary<string, string> Actions { get; init; } = new();
 
     public Dictionary<string, string> Events { get; init; } = new();

@@ -133,6 +133,8 @@ internal sealed class ReferenceValue : Value
 
     public string Detail { get; private init; } = string.Empty;
 
+    public bool IsLocal { get; private init; }
+
     public bool IsNull => Target == Guid.Empty;
 
     public static ReferenceValue To(Guid fileGuid, long fileId, bool isMain)
@@ -145,13 +147,18 @@ internal sealed class ReferenceValue : Value
         return To(Guid.Parse(fileGuid), fileId, isMain);
     }
 
+    public ReferenceValue AsLocal()
+    {
+        return new ReferenceValue(Target, FileId) { ComponentType = ComponentType, Origin = Origin, Detail = Detail, IsLocal = true };
+    }
+
     public ReferenceValue WithComponentType(string componentType)
     {
-        return new ReferenceValue(Target, FileId) { ComponentType = componentType, Origin = Origin, Detail = Detail };
+        return new ReferenceValue(Target, FileId) { ComponentType = componentType, Origin = Origin, Detail = Detail, IsLocal = IsLocal };
     }
 
     public ReferenceValue WithOrigin(string origin, string detail = "")
     {
-        return new ReferenceValue(Target, FileId) { ComponentType = ComponentType, Origin = origin, Detail = detail.Length > 0 ? detail : Detail };
+        return new ReferenceValue(Target, FileId) { ComponentType = ComponentType, Origin = origin, Detail = detail.Length > 0 ? detail : Detail, IsLocal = IsLocal };
     }
 }

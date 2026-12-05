@@ -149,7 +149,7 @@ internal sealed class EntityConverter(AzureNihilEngineMapping mapping, EngineTyp
             string? engineName = mapping.ResolveField(shape, field.Key);
             if (engineName is null || !shape.TryGetField(engineName, out EngineField? target))
             {
-                gaps.Add(GapCategories.IgnoredField, $"{shape.TypeName}.{field.Key}", file);
+                gaps.AddUnclaimed(mapping, shape.TypeName, field.Key, field.Value, file);
                 continue;
             }
             if (components is not null
