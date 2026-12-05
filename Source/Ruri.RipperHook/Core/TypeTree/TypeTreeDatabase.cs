@@ -150,20 +150,6 @@ public static class TypeTreeDatabase
         return UnityVersion.Parse(engine);
     }
 
-    public static IEnumerable<ClassIDType> DriftedClasses(TypeTreeVersion version)
-    {
-        EnsureLoaded();
-        int ordinal = _manifest!.GetOrdinal(version.Lineage, version.Version);
-        if (ordinal < 0)
-        {
-            throw new InvalidOperationException($"[TypeTreeDatabase] {version} is not declared in {_origin}. Repack the tpk with Ruri.Tpk.");
-        }
-        return _manifest.Find(version.Lineage)!.Versions[ordinal].DriftedClasses.Select(static id => (ClassIDType)id);
-    }
-
-    public static IEnumerable<ClassIDType> DriftedClasses() =>
-        Manifest.Lineages.SelectMany(static lineage => lineage.Versions).SelectMany(static version => version.DriftedClasses).Distinct().Select(static id => (ClassIDType)id);
-
     public static TypeTreeNode? GetReleaseRoot(ClassIDType classID, TypeTreeVersion version)
     {
         if (version.IsEmpty)
@@ -422,11 +408,6 @@ public static class TypeTreeDatabase
 
             TypeTreeManifest loaded = manifest ?? throw new InvalidDataException(
                 $"[TypeTreeDatabase] {origin} has no '{TypeTreeManifest.BlobName}' manifest. Repack it with Ruri.Tpk.");
-            if (loaded.FormatVersion != TypeTreeManifest.CurrentFormatVersion)
-            {
-                throw new InvalidDataException(
-                    $"[TypeTreeDatabase] {origin} carries manifest format {loaded.FormatVersion}, this build reads {TypeTreeManifest.CurrentFormatVersion}. Repack it with Ruri.Tpk.");
-            }
 
             Dictionary<string, Lineage> lineages = new(StringComparer.Ordinal);
             foreach (TypeTreeManifest.LineageEntry entry in loaded.Lineages)

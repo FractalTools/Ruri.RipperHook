@@ -1,5 +1,4 @@
 using AssetRipper.Primitives;
-using AssetRipper.SourceGenerated;
 using AssetRipper.Tpk;
 using AssetRipper.Tpk.TypeTrees;
 using AssetRipper.Tpk.TypeTrees.Json;
@@ -23,7 +22,6 @@ internal static class TypeTreeTpkBuilder
         List<LineageSource> lineages = ReadLineageSources(dumpRoot, engine);
 
         TpkCollectionBlob collection = new();
-        TpkTypeTreeBlob stock = (TpkTypeTreeBlob)TpkFile.FromStream(SourceTpk.GetStream()).GetDataBlob();
         TypeTreeManifest manifest = new();
 
         foreach (LineageSource lineage in lineages)
@@ -34,7 +32,7 @@ internal static class TypeTreeTpkBuilder
             chain.AddRange(lineage.EngineChain);
             chain.AddRange(lineage.GameChain);
 
-            TpkTypeTreeBlob unityNames = BuildLineageBlob(chain, lineage.EngineChain.Count, stock, out List<int>[] drifted);
+            TpkTypeTreeBlob unityNames = BuildLineageBlob(chain, lineage.EngineChain.Count);
             string unityNamesKey = lineage.Key + UnityNamesSuffix;
 
             collection.Add(lineage.Key, TypeTreeRenamer.ApplyAssetRipperRenaming(unityNames));
@@ -43,12 +41,11 @@ internal static class TypeTreeTpkBuilder
             {
                 Key = lineage.Key,
                 UnityNames = unityNamesKey,
-                Versions = chain.Select((snapshot, ordinal) => new TypeTreeManifest.VersionEntry
+                Versions = chain.ConvertAll(snapshot => new TypeTreeManifest.VersionEntry
                 {
                     Key = snapshot.VersionKey,
                     Engine = snapshot.EngineVersion.ToString(),
-                    DriftedClasses = drifted[ordinal],
-                }).ToList(),
+                }),
             });
         }
 
@@ -151,9 +148,8 @@ internal static class TypeTreeTpkBuilder
     }
 
 
-    private static TpkTypeTreeBlob BuildLineageBlob(List<Snapshot> chain, int engineCount, TpkTypeTreeBlob stock, out List<int>[] drifted)
+    private static TpkTypeTreeBlob BuildLineageBlob(List<Snapshot> chain, int engineCount)
     {
-        drifted = new List<int>[chain.Count];
         TpkTypeTreeBlob blob = new();
         blob.CommonString.Add(UnityVersion.MinVersion, []);
 
@@ -168,8 +164,6 @@ internal static class TypeTreeTpkBuilder
             UnityVersion key = TypeTreeOrdinal.ToUnityVersion(ordinal);
 
             UnityInfo info = UnityInfo.ReadFromJsonFile(snapshot.JsonPath);
-            List<int> versionDrift = new();
-            drifted[ordinal] = versionDrift;
             Console.WriteLine($"[Build/Tpk]   [{ordinal}] {snapshot.VersionKey}{(isEngine ? " (engine)" : "")}");
             blob.Versions.Add(key);
 
@@ -192,11 +186,6 @@ internal static class TypeTreeTpkBuilder
                     continue;
                 }
 
-                if (!isEngine && Drifts(unityClass, snapshot.EngineVersion, stock))
-                {
-                    versionDrift.Add(unityClass.TypeID);
-                }
-
                 string dump = unityClass.ToJsonString();
                 if (!latestDumped.TryGetValue(unityClass.TypeID, out string? cachedDump) || cachedDump != dump)
                 {
@@ -209,11 +198,6 @@ internal static class TypeTreeTpkBuilder
 
                     classInformation.Classes.Add(new VersionClassPair(key, ClassConversion.Convert(unityClass, blob.StringBuffer, blob.NodeBuffer)));
                 }
-            }
-
-            if (!isEngine)
-            {
-                Console.WriteLine($"[Build/Tpk]       {versionDrift.Count} drifted: {string.Join(", ", info.Classes.Where(unityClass => versionDrift.Contains(unityClass.TypeID)).Select(unityClass => unityClass.Name))}");
             }
 
             if (isEngine)
@@ -251,24 +235,4 @@ internal static class TypeTreeTpkBuilder
         blob.CreationTime = DateTime.UtcNow;
         return blob;
     }
-
-    private static bool Drifts(UnityClass unityClass, UnityVersion engine, TpkTypeTreeBlob stock)
-    {
-        TpkUnityClass? stockClass = stock.ClassInformation.Find(information => information.ID == unityClass.TypeID)?.Classes.LastOrDefault(pair => pair.Key <= engine).Value;
-        return Enum.IsDefined((ClassIDType)unityClass.TypeID)
-            && unityClass.ReleaseRootNode is not null
-            && stockClass is not null
-            && (stockClass.Flags & TpkUnityClassFlags.HasReleaseRootNode) != 0
-            && !SameTree(unityClass.ReleaseRootNode, stock.NodeBuffer[stockClass.ReleaseRootNode], stock);
-    }
-
-    private static bool SameTree(UnityNode node, TpkUnityNode stockNode, TpkTypeTreeBlob stock) =>
-        node.TypeName == stock.StringBuffer[stockNode.TypeName]
-        && node.Name == stock.StringBuffer[stockNode.Name]
-        && node.ByteSize == stockNode.ByteSize
-        && node.Version == stockNode.Version
-        && node.TypeFlags == stockNode.TypeFlags
-        && node.MetaFlag == stockNode.MetaFlag
-        && node.SubNodes.Count == stockNode.SubNodes.Length
-        && node.SubNodes.Select((child, index) => SameTree(child, stock.NodeBuffer[stockNode.SubNodes[index]], stock)).All(static same => same);
 }

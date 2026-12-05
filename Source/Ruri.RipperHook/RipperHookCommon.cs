@@ -51,14 +51,23 @@ public abstract class RipperHookCommon : RuriHook
         var ripperHookAttr = type.GetCustomAttribute<RipperHookAttribute>();
         if (ripperHookAttr == null) return;
 
-        TypeTreeVersion targetVersion = GetTargetVersion(ripperHookAttr);
-        if (targetVersion.IsEmpty)
+        var hookClassAttrs = type.GetCustomAttributes<TypeTreeHookAttribute>();
+        if (!hookClassAttrs.Any())
         {
             return;
         }
 
-        List<ClassIDType> classIds = TypeTreeDatabase.DriftedClasses(targetVersion).ToList();
-        HookLogger.LogRaw($"    {type.Name} re-reads {classIds.Count} classes through its type tree.");
+        HookLogger.LogRaw($"    Found {hookClassAttrs.Count()} TypeTreeHook attributes in {type.Name}.");
+
+        var classIds = hookClassAttrs.Select(a => a.ClassID).ToList();
+
+        TypeTreeVersion targetVersion = GetTargetVersion(ripperHookAttr);
+        if (targetVersion.IsEmpty)
+        {
+            HookLogger.LogFailure($"[-] {type.Name} declares TypeTreeHook classes but no type tree version; override {nameof(GetTargetVersion)}.");
+            return;
+        }
+
         HookClasses(classIds, targetVersion);
         HookUtils.TypeTreeFallbackHook.TypeTreeFallbackHook.KeepRaw(type.GetCustomAttributes<TypeTreeRawAttribute>().Select(a => a.ClassID));
     }
