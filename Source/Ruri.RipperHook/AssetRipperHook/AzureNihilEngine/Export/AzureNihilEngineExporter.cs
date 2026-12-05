@@ -24,6 +24,7 @@ internal sealed class AzureNihilEngineExporter(AzureNihilEngineMapping mapping, 
         if (asset.MainAsset is GameObjectHierarchyObject hierarchy)
         {
             NodeFileCollection nodes = nodeCollections.GetOrAdd(hierarchy, key => new NodeFileCollection(this, key, mapping, records, gaps));
+            SkeletonPlans.Configure(NodeFiles);
             if (nodes.Contains(asset))
             {
                 exportCollection = nodes;
@@ -60,6 +61,11 @@ internal sealed class AzureNihilEngineExporter(AzureNihilEngineMapping mapping, 
         }
         exportCollection = new SkipExportCollection(this, asset);
         return true;
+    }
+
+    private IReadOnlyList<(NodeFile File, string Where)> NodeFiles()
+    {
+        return [.. nodeCollections.Values.Select(static collection => (collection.Nodes, collection.Name))];
     }
 
     public AssetType ToExportType(IUnityObjectBase asset) => AssetType.Serialized;

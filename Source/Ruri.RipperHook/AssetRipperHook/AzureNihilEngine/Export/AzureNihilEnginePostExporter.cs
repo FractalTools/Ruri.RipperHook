@@ -43,14 +43,14 @@ internal sealed class AzureNihilEnginePostExporter(AzureNihilEngineMapping mappi
         Logger.Info(LogCategory.Export, $"[AzureNihilEngine] wrote {metas} meta file(s) and copied {payloads} payload file(s)");
 
         int unresolved = ReferenceLedger.Report(gaps);
-        NameCaseGuard.Report(gaps);
-        SkinnedMeshCensus.Report(gaps);
+        int collisions = NameCaseGuard.Report(gaps);
+        int refused = SkeletonPlans.Report(gaps);
         string reportPath = AzureNihilEngineSession.GapReportPath ?? fileSystem.Path.Join(settings.ExportRootPath, GapReport.FileName);
         gaps.Write(fileSystem, reportPath);
         Logger.Info(LogCategory.Export, $"[AzureNihilEngine] gap report written to {reportPath}");
-        if (unresolved > 0)
+        if (unresolved > 0 || collisions > 0 || refused > 0)
         {
-            throw new InvalidDataException($"[AzureNihilEngine] {unresolved} references are unresolved, the data is refused; the targets and their sources are listed under unresolvedReferences and danglingReferences in {reportPath}");
+            throw new InvalidDataException($"[AzureNihilEngine] the data is refused: {unresolved} unresolved references, {collisions} name pairs that differ only by case, {refused} skeleton mapping refusals; listed under unresolvedReferences, caseCollidingNames and skeletonRefused in {reportPath}");
         }
     }
 

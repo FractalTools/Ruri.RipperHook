@@ -11,7 +11,9 @@ internal static class GapCategories
     public const string DuplicateEventOwner = "duplicateEventOwners";
     public const string CaseCollidingName = "caseCollidingNames";
     public const string NameValues = "distinctNameValues";
-    public const string SkinnedMeshCensus = "skinnedMeshCensus";
+    public const string RecordPlanDrift = "recordPlanDrift";
+    public const string SkeletonPlan = "skeletonPlan";
+    public const string SkeletonRefused = "skeletonRefused";
     public const string NoEngineType = "noEngineType";
     public const string UnresolvedClass = "unresolvedClasses";
     public const string UnresolvedScript = "unresolvedScripts";
@@ -51,7 +53,7 @@ internal sealed class GapReport
             return;
         }
         ConcurrentQueue<string> queue = samples.GetOrAdd(category, static _ => new ConcurrentDictionary<string, ConcurrentQueue<string>>(StringComparer.Ordinal)).GetOrAdd(key, static _ => new ConcurrentQueue<string>());
-        if (queue.Count < SampleLimit)
+        if (queue.Count < (category == GapCategories.SkeletonRefused ? int.MaxValue : SampleLimit))
         {
             queue.Enqueue(sample);
         }

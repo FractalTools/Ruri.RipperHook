@@ -3,6 +3,7 @@ using AssetRipper.Export.UnityProjects;
 using AssetRipper.Processing.Prefabs;
 using AssetRipper.SourceGenerated.Classes.ClassID_1;
 using AssetRipper.SourceGenerated.Classes.ClassID_114;
+using AssetRipper.SourceGenerated.Classes.ClassID_137;
 using AssetRipper.SourceGenerated.Classes.ClassID_115;
 using AssetRipper.SourceGenerated.Classes.ClassID_2;
 using AssetRipper.SourceGenerated.Classes.ClassID_23;
@@ -101,7 +102,7 @@ internal static class NodeSource
 
     private static NodeComponent Describe(IComponent component, RecordTable records, GapReport gaps, string file)
     {
-        if (component is IMeshFilter or IMeshRenderer)
+        if (component is IMeshFilter or IMeshRenderer or ISkinnedMeshRenderer)
         {
             return new NodeComponent { Component = component, ClassName = component.ClassName, Bound = true };
         }

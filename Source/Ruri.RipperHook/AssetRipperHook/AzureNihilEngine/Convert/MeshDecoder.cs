@@ -35,7 +35,7 @@ internal static class MeshDecoder
         AddFaces(result, data, gaps, file);
         AddColors(result, data);
         AddTextureCoordinates(result, data);
-        AddSkin(result, mesh, data);
+        AddSkin(result, mesh, data, gaps, file);
         AddBlendShapes(result, mesh, gaps, file);
         return result;
     }
@@ -153,20 +153,15 @@ internal static class MeshDecoder
         }
     }
 
-    private static void AddSkin(ObjectValue result, IMesh mesh, MeshData data)
+    private static void AddSkin(ObjectValue result, IMesh mesh, MeshData data, GapReport gaps, string file)
     {
-        if (mesh.Has_BoneNameHashes() && mesh.BoneNameHashes.Count > 0)
+        if (SkeletonPlans.TryMeshJoints(mesh, out string[]? joints))
         {
-            ArrayValue hashes = new();
-            foreach (uint hash in mesh.BoneNameHashes)
-            {
-                hashes.Items.Add(ScalarValue.FromInteger(hash));
-            }
-            result.Add("boneNameHashes", hashes);
+            result.Add("jointNames", EngineValues.Texts(joints));
         }
-        if (mesh.Has_RootBoneNameHash() && mesh.RootBoneNameHash != 0)
+        else if (mesh.BindPose.Count > 0)
         {
-            result.Add("rootBoneNameHash", ScalarValue.FromInteger(mesh.RootBoneNameHash));
+            gaps.Add(GapCategories.UnsupportedLayout, "mesh with skin data that no skinned mesh renderer references has no joint table", $"{file}: {mesh.Name.String}");
         }
         if (mesh.BindPose.Count > 0)
         {

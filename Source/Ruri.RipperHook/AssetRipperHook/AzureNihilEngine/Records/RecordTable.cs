@@ -201,7 +201,46 @@ internal sealed class RecordTable
     public static RecordTable Load(string? path)
     {
         RecordTable builtins = Parse(ReadBuiltins(), $"embedded:{BuiltinsResourceName}");
-        return path is { Length: > 0 } ? builtins.With(Parse(File.ReadAllBytes(path), path)) : builtins;
+        RecordTable table = path is { Length: > 0 } ? builtins.With(Parse(File.ReadAllBytes(path), path)) : builtins;
+        table.CheckSlotOwners();
+        return table;
+    }
+
+    private void CheckSlotOwners()
+    {
+        Dictionary<(string Owner, string Slot), HashSet<string>> claims = new();
+        foreach (RecordClass row in Classes)
+        {
+            if (row.OwnerType() is not { } owner)
+            {
+                continue;
+            }
+            foreach (KeyValuePair<string, string> entry in row.Events)
+            {
+                Claim(claims, owner, entry.Value, entry.Key);
+            }
+            foreach (RecordBuffer buffer in row.Buffers)
+            {
+                if (buffer.Slot is { } slot)
+                {
+                    Claim(claims, owner, slot, buffer.Member);
+                }
+            }
+        }
+        List<string> collisions = [.. claims.Where(static claim => claim.Value.Count > 1).Select(static claim => $"{claim.Key.Owner}.{claim.Key.Slot} <- {string.Join(", ", claim.Value.Order(StringComparer.Ordinal))}")];
+        if (collisions.Count > 0)
+        {
+            throw new InvalidDataException($"[AzureNihilEngine] {collisions.Count} slot names are claimed by different original fields under one owner component: {string.Join("; ", collisions)}");
+        }
+    }
+
+    private static void Claim(Dictionary<(string Owner, string Slot), HashSet<string>> claims, string owner, string slot, string field)
+    {
+        if (!claims.TryGetValue((owner, slot), out HashSet<string>? fields))
+        {
+            claims[(owner, slot)] = fields = new HashSet<string>(StringComparer.Ordinal);
+        }
+        fields.Add(field);
     }
 
     private static byte[] ReadBuiltins()
@@ -274,6 +313,33 @@ internal sealed class RecordTable
             Classes = [.. Classes, .. other.Classes.Where(row => !Classes.Any(own => own.Class == row.Class))],
             Structs = structs,
         };
+    }
+
+    public List<string> CheckAgainstEngine(EngineTypes types, GapReport gaps)
+    {
+        List<string> drifts = new();
+        foreach (KeyValuePair<string, RecordStruct> entry in Structs)
+        {
+            if (!types.TryGet(entry.Key, out EngineClass? engine))
+            {
+                gaps.Add(GapCategories.RecordPlanDrift, "plan struct is not in the engine type package (not verifiable)", entry.Key);
+                continue;
+            }
+            foreach (RecordField field in entry.Value.Fields.Where(static field => field.Kind is "Integer" or "Number" or "Boolean" or "Enumeration"))
+            {
+                if (!engine.Shape.TryGetField(field.Name, out EngineField? actual))
+                {
+                    drifts.Add($"{entry.Key}.{field.Name}");
+                    gaps.Add(GapCategories.RecordPlanDrift, "plan field is not in the engine type", $"{entry.Key}.{field.Name}");
+                }
+                else if (actual.Shape is not PrimitiveShape)
+                {
+                    drifts.Add($"{entry.Key}.{field.Name} ({field.Kind}, not primitive)");
+                    gaps.Add(GapCategories.RecordPlanDrift, "plan field is not a primitive in the engine type", $"{entry.Key}.{field.Name} ({field.Kind})");
+                }
+            }
+        }
+        return drifts;
     }
 
     public bool TryFind(string className, string? @namespace, string? assembly, [NotNullWhen(true)] out RecordClass? row)

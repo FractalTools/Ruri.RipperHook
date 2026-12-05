@@ -22,10 +22,10 @@ internal static class RendererBinding
 
     public static readonly string[] Claimed = [MeshKey, MaterialsKey, ShadowsKey];
 
-    public static void Write(ObjectValue components, List<string> disabled, ObjectValue renderer, ObjectValue filter, bool enabled, GapReport gaps, string file)
+    public static long FlagsOf(ObjectValue renderer, string file)
     {
         long shadows = renderer.TryGet(ShadowsKey, out Value? mode) && mode is ScalarValue { IsIntegral: true } integer ? integer.Signed : ShadowOn;
-        long flags = shadows switch
+        return shadows switch
         {
             ShadowOff => 0,
             ShadowOn => CastShadowFlag,
@@ -33,6 +33,11 @@ internal static class RendererBinding
             ShadowOnly => CastShadowFlag | ShadowOnlyFlag,
             _ => throw new InvalidDataException($"{file}: m_CastShadows {shadows} is not a shadow casting mode"),
         };
+    }
+
+    public static void Write(ObjectValue components, List<string> disabled, ObjectValue renderer, ObjectValue filter, bool enabled, GapReport gaps, string file)
+    {
+        long flags = FlagsOf(renderer, file);
         ReferenceValue? mesh = filter.TryGet(MeshKey, out Value? meshValue) ? meshValue as ReferenceValue : null;
         ArrayValue infos = new();
         ArrayValue properties = new();

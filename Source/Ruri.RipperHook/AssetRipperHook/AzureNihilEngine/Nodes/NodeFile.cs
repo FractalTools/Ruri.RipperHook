@@ -15,4 +15,22 @@ internal sealed class NodeFile(long rootKey, bool isScene, IReadOnlyList<NodeObj
     public long KeyOf(IUnityObjectBase asset) => hosts.GetValueOrDefault(asset, asset.PathID);
 
     public ReferenceValue Reference(Guid fileGuid, long key) => ReferenceValue.To(fileGuid, key, key == RootKey);
+
+    public string NameOf(NodeObject node) => (names ??= UniqueNames()).GetValueOrDefault(node.Key, string.Empty);
+
+    private Dictionary<long, string>? names;
+
+    private Dictionary<long, string> UniqueNames()
+    {
+        NodeNames scopes = new();
+        Dictionary<long, string> result = new();
+        foreach (NodeObject node in Objects)
+        {
+            if (node.Name.Length > 0)
+            {
+                result[node.Key] = scopes.Unique(ParentOf(node), node.Name);
+            }
+        }
+        return result;
+    }
 }

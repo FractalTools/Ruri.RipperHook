@@ -46,6 +46,8 @@ internal sealed class NodeFileCollection : ExportCollection
 
     public override string Name => hierarchy is SceneHierarchyObject scene ? scene.Scene.Name : ((PrefabHierarchyObject)hierarchy).Root.Name;
 
+    internal NodeFile Nodes => nodes.Value;
+
     public override bool Contains(IUnityObjectBase asset) => memberSet.Contains(asset);
 
     public override long GetExportID(IExportContainer container, IUnityObjectBase asset) => nodes.Value.KeyOf(asset);
@@ -82,7 +84,23 @@ internal sealed class NodeFileCollection : ExportCollection
         INativeFormatImporter importer = NativeFormatImporter.Create(container.File, container.ExportVersion);
         importer.MainObjectFileID = nodes.Value.RootKey;
         ExportMeta(container, new Meta(GUID, importer), path, fileSystem);
+        WriteSkeletons(container, projectDirectory, fileSystem);
         return true;
+    }
+
+    private void WriteSkeletons(IExportContainer container, string projectDirectory, FileSystem fileSystem)
+    {
+        foreach (SkeletonRoot root in SkeletonPlans.PlanOf(nodes.Value).Roots.Values)
+        {
+            if (!SkeletonPlans.TakeUnwritten(root.Asset))
+            {
+                continue;
+            }
+            string path = SkeletonAssetFile.Write(root.Asset, projectDirectory, fileSystem);
+            INativeFormatImporter importer = NativeFormatImporter.Create(container.File, container.ExportVersion);
+            importer.MainObjectFileID = SkeletonAssetFile.MainKey;
+            ExportMeta(container, new Meta(UnityGuid.Parse(root.Asset.Guid.ToString("N", CultureInfo.InvariantCulture)), importer), path, fileSystem);
+        }
     }
 
     private string PrefabPath(string projectDirectory, FileSystem fileSystem)

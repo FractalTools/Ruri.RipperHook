@@ -4,6 +4,7 @@ using AssetRipper.Assets;
 using AssetRipper.Import.Structure.Assembly;
 using AssetRipper.SourceGenerated.Classes.ClassID_1;
 using AssetRipper.SourceGenerated.Classes.ClassID_114;
+using AssetRipper.SourceGenerated.Classes.ClassID_137;
 using AssetRipper.SourceGenerated.Classes.ClassID_2;
 using AssetRipper.SourceGenerated.Classes.ClassID_23;
 using AssetRipper.SourceGenerated.Classes.ClassID_33;
@@ -26,6 +27,8 @@ internal sealed class NodeEntityWriter(NodeFile nodes, Guid fileGuid, string sce
     private const string DisabledComponent = "Ruri.ComponentSpace.DisabledComponent";
     private const string LocalTransformComponent = "Ruri.Transform.LocalTransformComponent";
     private const string PostTransformComponent = "Ruri.Transform.PostTransformMatrixComponent";
+    private const string JointNodeComponent = "Ruri.ComponentSpace.JointNodeComponent";
+    private const string SkeletonAssetComponent = "Ruri.ComponentSpace.SkeletonAssetComponent";
 
     private readonly Dictionary<long, IReadOnlyList<IReadOnlyList<ChildRecord>>> childRecords = new();
 
@@ -33,12 +36,10 @@ internal sealed class NodeEntityWriter(NodeFile nodes, Guid fileGuid, string sce
 
     private readonly Dictionary<long, bool> activeInHierarchy = new();
 
-    private readonly NodeNames names = new();
-
     public ObjectValue Write()
     {
         RecordConverter converter = new(records, mapping, gaps, file);
-        SkinnedMeshCensus.Observe(nodes, gaps, file);
+        SkeletonFilePlan skeletons = SkeletonPlans.PlanOf(nodes);
         ObjectValue entities = new();
         if (nodes.IsScene)
         {
@@ -46,7 +47,12 @@ internal sealed class NodeEntityWriter(NodeFile nodes, Guid fileGuid, string sce
         }
         foreach (NodeObject node in nodes.Objects)
         {
-            ObjectValue components = Structure(node);
+            if (skeletons.IsPureBone(node))
+            {
+                continue;
+            }
+            bool joint = skeletons.TryJointNode(node, out SkeletonRoot? owner, out string? jointPath);
+            ObjectValue components = Structure(node, joint);
             List<string> disabled = new();
             List<NodeComponent> separate = new();
             SlotOwners owners = new();
@@ -69,6 +75,19 @@ internal sealed class NodeEntityWriter(NodeFile nodes, Guid fileGuid, string sce
                 Merge(components, Convert(node, component, converter, disabled, owners));
             }
             BindRenderer(node, components, disabled);
+            BindSkinned(node, components);
+            if (joint)
+            {
+                ObjectValue binding = new();
+                binding.Add("joint", ScalarValue.FromText(jointPath!));
+                components.Add(JointNodeComponent, binding);
+            }
+            if (skeletons.Roots.TryGetValue(node, out SkeletonRoot? root))
+            {
+                ObjectValue skeleton = new();
+                skeleton.Add("skeleton", ReferenceValue.To(root.Asset.Guid, SkeletonAssetFile.MainKey, true));
+                components.Add(SkeletonAssetComponent, skeleton);
+            }
             entities.Add(Key(node.Key), Entity(components, disabled));
             foreach (NodeComponent component in separate)
             {
@@ -114,14 +133,14 @@ internal sealed class NodeEntityWriter(NodeFile nodes, Guid fileGuid, string sce
         return components;
     }
 
-    private ObjectValue Structure(NodeObject node)
+    private ObjectValue Structure(NodeObject node, bool withoutPose)
     {
         ObjectValue components = new();
         long parentKey = nodes.ParentOf(node);
         if (node.Name.Length > 0)
         {
             ObjectValue identity = new();
-            identity.Add("hash", ScalarValue.FromText(names.Unique(parentKey, node.Name)));
+            identity.Add("hash", ScalarValue.FromText(nodes.NameOf(node)));
             if (parentKey != 0)
             {
                 identity.Add("scope", nodes.Reference(fileGuid, parentKey));
@@ -132,7 +151,10 @@ internal sealed class NodeEntityWriter(NodeFile nodes, Guid fileGuid, string sce
         {
             components.Add(ChildOfComponent, ParentOf(parentKey));
         }
-        AddPose(components, NodeTransform.Of(node.Transform));
+        if (!withoutPose)
+        {
+            AddPose(components, NodeTransform.Of(node.Transform));
+        }
         if (!ActiveInHierarchy(node))
         {
             components.Add(DisabledComponent, new ObjectValue());
@@ -255,6 +277,18 @@ internal sealed class NodeEntityWriter(NodeFile nodes, Guid fileGuid, string sce
         RendererBinding.Write(components, disabled, rendererFields, filterFields, enabled, gaps, file);
         ReportUnclaimed(renderer.ClassName, rendererFields, RendererBinding.Claimed);
         ReportUnclaimed(filter.ClassName, filterFields, ["m_Mesh"]);
+    }
+
+    private void BindSkinned(NodeObject node, ObjectValue components)
+    {
+        NodeComponent? renderer = node.Components.Find(static component => component.Component is ISkinnedMeshRenderer);
+        if (renderer is null)
+        {
+            return;
+        }
+        ObjectValue fields = FieldsOf(renderer.Component);
+        SkinnedBinding.Write(components, fields, gaps, $"{file}: {node.Name}");
+        ReportUnclaimed(renderer.ClassName, fields, SkinnedBinding.Claimed);
     }
 
     private void ReportUnclaimed(string className, ObjectValue fields, string[] claimed)
