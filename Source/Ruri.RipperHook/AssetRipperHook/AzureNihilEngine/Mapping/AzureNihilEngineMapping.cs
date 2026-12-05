@@ -28,7 +28,7 @@ internal sealed class ClassRow
 
     public string? EngineType { get; init; }
 
-    public string Extension { get; init; } = "entity";
+    public string? Extension { get; init; }
 }
 
 internal sealed class ActionRow
@@ -138,6 +138,8 @@ internal sealed class AzureNihilEngineMapping
 
     public Dictionary<string, string> ImporterByExtension { get; init; } = new();
 
+    public Dictionary<string, string> NodeExtensions { get; init; } = new();
+
     public static AzureNihilEngineMapping Load(string? overridePath)
     {
         if (overridePath is { Length: > 0 })
@@ -155,6 +157,17 @@ internal sealed class AzureNihilEngineMapping
     public ClassRow RowOf(string unityClassName)
     {
         return Classes.TryGetValue(unityClassName, out ClassRow? row) ? row : ReservedRow;
+    }
+
+    public string ExtensionOf(string unityClassName)
+    {
+        return RowOf(unityClassName).Extension ?? throw new InvalidOperationException($"class row {unityClassName} has no extension");
+    }
+
+    public string NodeExtensionOf(string relativePath)
+    {
+        string source = Path.GetExtension(relativePath).TrimStart('.').ToLowerInvariant();
+        return NodeExtensions.TryGetValue(source, out string? extension) ? extension : throw new InvalidOperationException($"node file extension .{source} has no row");
     }
 
     public SplitRow? SplitOf(string engineTypeName)

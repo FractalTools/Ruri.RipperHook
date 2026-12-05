@@ -361,18 +361,18 @@
     "Ruri.ComponentSpace.AbilityTagTreeSC": {  }
   },
   "classes": {
-    "MonoBehaviour": { "kind": "Scripted", "extension": "entity" },
+    "MonoBehaviour": { "kind": "Scripted", "extension": "asset" },
     "Mesh": { "kind": "Mapped", "engineType": "Ruri.Engine.Mesh", "extension": "mesh" },
     "Material": { "kind": "Mapped", "engineType": "Ruri.Engine.Material", "extension": "mat" },
-    "GraphicsSettings": { "kind": "Mapped", "engineType": "Ruri.ComponentSpace.GraphicsSettingsComponent", "extension": "entity" },
+    "GraphicsSettings": { "kind": "Mapped", "engineType": "Ruri.ComponentSpace.GraphicsSettingsComponent", "extension": "asset" },
     "Texture2D": { "kind": "Payload" },
     "AudioClip": { "kind": "Payload" },
-    "AnimationClip": { "kind": "Reserved" },
-    "AnimatorController": { "kind": "Reserved" },
-    "AnimatorOverrideController": { "kind": "Reserved" },
-    "AudioMixer": { "kind": "Reserved" },
+    "AnimationClip": { "kind": "Reserved", "extension": "anim" },
+    "AnimatorController": { "kind": "Reserved", "extension": "controller" },
+    "AnimatorOverrideController": { "kind": "Reserved", "extension": "overrideController" },
+    "AudioMixer": { "kind": "Reserved", "extension": "mixer" },
     "Avatar": { "kind": "Reserved" },
-    "GameObject": { "kind": "Node", "extension": "entity" },
+    "GameObject": { "kind": "Node" },
     "MonoScript": { "kind": "Reserved" },
     "PrefabInstance": { "kind": "Reserved" },
     "Shader": { "kind": "Reserved" }
@@ -451,6 +451,7 @@
       "stringTagMap"
     ]
   },
+  "nodeExtensions": { "unity": "scene", "prefab": "prefab" },
   "importerByExtension": {
     "cs": "MonoImporter",
     "asset": "NativeFormatImporter"

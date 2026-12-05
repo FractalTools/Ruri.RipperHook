@@ -58,7 +58,7 @@ internal sealed class EntityFileCollection : ExportCollection
         return isLocal ? new MetaPtr(exportId) : new MetaPtr(exportId, GUID, AssetExporter.ToExportType(asset));
     }
 
-    protected override string GetExportExtension(IUnityObjectBase asset) => mapping.RowOf(asset.ClassName).Extension;
+    protected override string GetExportExtension(IUnityObjectBase asset) => mapping.ExtensionOf(asset.ClassName);
 
     public override bool Export(IExportContainer container, string projectDirectory, FileSystem fileSystem)
     {
@@ -123,7 +123,7 @@ internal sealed class EntityFileCollection : ExportCollection
 
     private string ConvertedPath(ProjectEntry entry)
     {
-        string extension = mapping.RowOf(MainMember(entry).ClassName).Extension;
+        string extension = NodeFileReader.IsNodeFile(entry) ? mapping.NodeExtensionOf(entry.RelativePath) : mapping.ExtensionOf(MainMember(entry).ClassName);
         return System.IO.Path.ChangeExtension(mapping.RelocatedPath(entry.RelativePath) ?? entry.RelativePath, extension);
     }
 
