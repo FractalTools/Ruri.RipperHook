@@ -1,3 +1,5 @@
+using Ruri.RipperHook.Attributes;
+
 namespace Ruri.RipperHook;
 
 /// <summary>
@@ -5,7 +7,9 @@ namespace Ruri.RipperHook;
 /// player carries (the second line of its <c>&lt;Product&gt;_Data/app.info</c>, which is
 /// PlayerSettings.productName) -- spelled exactly, case included, so an install joins to its
 /// decoder by string equality with nothing translating in between. Rename the member when the
-/// game renames itself; never adapt the game's word to ours.
+/// game renames itself; never adapt the game's word to ours. A game whose packaging left a
+/// placeholder productName keeps its real name here and states the placeholder with
+/// <see cref="ReportedAsAttribute"/>.
 ///
 /// Host capabilities are NOT in here: a feature is about no game, carries no version and
 /// excludes nothing, so it declares itself with <see cref="Attributes.RipperFeatureAttribute"/>.
@@ -35,5 +39,6 @@ public enum GameType
     SamabakeScramble,
     UnrealEngine,
     VRChat,
+    [ReportedAs("Hypergryph", "GamePlay")]
     ExAstris,
 }

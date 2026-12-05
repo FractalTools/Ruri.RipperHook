@@ -383,7 +383,11 @@ internal static class HeadlessRunner
             return null;
         }
         string data = identity.DataFolder.TrimEnd(Path.DirectorySeparatorChar, Path.AltDirectorySeparatorChar);
-        string executable = data.EndsWith(DataFolderSuffix, StringComparison.Ordinal) ? data[..^DataFolderSuffix.Length] + PlayerExtension : string.Empty;
+        if (!data.EndsWith(DataFolderSuffix, StringComparison.Ordinal))
+        {
+            return full;
+        }
+        string executable = data[..^DataFolderSuffix.Length] + PlayerExtension;
         return File.Exists(executable) ? executable : data;
     }
 

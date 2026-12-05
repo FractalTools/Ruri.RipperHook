@@ -1,6 +1,8 @@
 ﻿using System.Buffers.Binary;
 using System.Reflection;
+using System.Runtime.CompilerServices;
 using System.Text;
+using AssetRipper.Import.Structure.Platforms;
 using AssetRipper.IO.Files;
 using AssetRipper.IO.Files.SerializedFiles;
 using AssetRipper.IO.Files.SerializedFiles.Parser;
@@ -12,7 +14,8 @@ namespace Ruri.RipperHook.BlenderBridge.Install;
 /// <summary>
 /// What ONE Unity player says it is, read off the player itself. Every field here comes from
 /// that player's own PlayerSettings or its serialized header, so a decoder joins to an install
-/// by string equality with nothing translating in between.
+/// by string equality with nothing translating in between -- except a placeholder productName,
+/// which reads as the game that states it (<see cref="ReportedAsAttribute"/>).
 /// </summary>
 public sealed class PlayerIdentity
 {
@@ -43,7 +46,7 @@ public sealed class PlayerIdentity
 
 /// <summary>
 /// Which game a folder holds, read from the ONE file every Unity player publishes about
-/// itself: <c>&lt;Product&gt;_Data/globalgamemanagers</c>. Its serialized header states the
+/// itself: <c>globalgamemanagers</c> in its data folder. Its serialized header states the
 /// engine version and its first object IS PlayerSettings, which states the company, the
 /// product and the game's own version. No bundle scan, no cabmap, no decoder, no guessing
 /// from folder names a repacker chose, and no second copy of these fields anywhere.
@@ -63,6 +66,7 @@ public static class InstallProbe
     private const string ProbeMethod = "Probe";
     private const int PlayerSettingsClassID = 129;
     private const int MaxStringLength = 128;
+    private const string AndroidStructureType = "AssetRipper.Import.Platforms.AndroidGameStructure, AssetRipper.Import";
 
     public static List<PlayerIdentity> Read(string gameRoot)
     {
@@ -73,7 +77,8 @@ public static class InstallProbe
         }
 
         foreach (string dataFolder in Directory.EnumerateDirectories(gameRoot, "*" + DataSuffix)
-                     .OrderBy(static path => path, StringComparer.OrdinalIgnoreCase))
+                     .OrderBy(static path => path, StringComparer.OrdinalIgnoreCase)
+                     .Concat(AndroidDataFolders(gameRoot)))
         {
             PlayerIdentity? identity = ReadPlayer(dataFolder);
             if (identity is not null)
@@ -230,12 +235,40 @@ public static class InstallProbe
         {
             DataFolder = dataFolder,
             Company = texts[0],
-            Product = texts[1],
+            Product = ProductOf(texts[0], texts[1]),
             GameVersion = texts.Skip(2).FirstOrDefault(IsVersionShaped) ?? string.Empty,
             EngineVersion = file.Version.ToString(),
             Engine = PlayerIdentity.UnityEngineFamily,
         };
     }
+
+    /// <summary>
+    /// The game a player names: its own productName, unless a <see cref="GameType"/> member states that
+    /// companyName and productName as its packaging placeholder (<see cref="ReportedAsAttribute"/>).
+    /// </summary>
+    private static string ProductOf(string company, string product)
+    {
+        return typeof(GameType).GetFields(BindingFlags.Public | BindingFlags.Static)
+            .SingleOrDefault(game => game.GetCustomAttribute<ReportedAsAttribute>() is { } report &&
+                                     report.Company == company && report.Product == product)
+            ?.Name ?? product;
+    }
+
+    private static IReadOnlyList<string> AndroidDataFolders(string gameRoot)
+    {
+        if (!IsAndroidStructure(null, gameRoot, LocalFileSystem.Instance))
+        {
+            return [];
+        }
+        return ((PlatformGameStructure)CreateAndroidStructure(gameRoot, null, LocalFileSystem.Instance)).DataPaths;
+    }
+
+    [UnsafeAccessor(UnsafeAccessorKind.StaticMethod, Name = "IsAndroidStructure")]
+    private static extern bool IsAndroidStructure([UnsafeAccessorType(AndroidStructureType)] object? structure, string path, FileSystem fileSystem);
+
+    [UnsafeAccessor(UnsafeAccessorKind.Constructor)]
+    [return: UnsafeAccessorType(AndroidStructureType)]
+    private static extern object CreateAndroidStructure(string rootPath, string? obbPath, FileSystem fileSystem);
 
     private static SerializedFile? Parse(byte[] data, string path)
     {

@@ -19,6 +19,7 @@
 		     real GameType, so both are linked rather than mirrored into a lookup that could drift. -->
 		<Compile Include="..\Ruri.RipperHook\Core\CustomEngineType.cs" Link="Contract\CustomEngineType.cs" />
 		<Compile Include="..\Ruri.RipperHook\Core\GameType.cs" Link="Contract\GameType.cs" />
+		<Compile Include="..\Ruri.RipperHook\Core\Attributes\ReportedAsAttribute.cs" Link="Contract\ReportedAsAttribute.cs" />
 		<!-- Capture paths are matched against the SANITIZED node names the runtime builds, so the drift
 		     pass has to speak the same vocabulary instead of the raw dump's. -->
 		<Compile Include="..\Ruri.RipperHook\Core\TypeTree\TypeTreeNameFixer.cs" Link="Contract\TypeTreeNameFixer.cs" />
