@@ -31,6 +31,12 @@ internal sealed class EntityDocumentBuilder(AzureNihilEngineMapping mapping, Eng
         }
         bool reportedByReader = asset.Collection is UnityYamlAssetCollection;
         IMonoScript? script = behaviour.ScriptP;
+        if (script is not null && mapping.ScriptDecoders.TryGetValue(script.Namespace.String.Length == 0 ? script.ClassName_R.String : script.Namespace.String + "." + script.ClassName_R.String, out string? decoder))
+        {
+            return behaviour.LoadStructure() is { } decoded
+                ? ScriptDecoders.Run(decoder, behaviour.Name.String, WithoutBookkeeping(ValueTreeWalker.Walk(decoded, asset.Collection, references, file)), mapping, gaps, file)
+                : null;
+        }
         if (script is not null && records.TryFind(script, out RecordClass? record))
         {
             return BuildRecord(behaviour, script, record, references, file, disabled);

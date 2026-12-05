@@ -54,7 +54,7 @@ internal sealed class ClipFileCollection : ExportCollection
     {
         Guid fileGuid = Guid.Parse(GUID.ToString());
         ReferenceResolver references = new(container, mapping, records, gaps, fileGuid, null);
-        ObjectValue? decoded = ClipDecoder.Decode(clip, references, gaps, $"{clip.ClassName} {Name}");
+        ObjectValue? decoded = ClipDecoder.Decode(clip, references, mapping, gaps, $"{clip.ClassName} {Name}");
         if (decoded is null)
         {
             return true;

@@ -22,7 +22,7 @@ internal static class ClipAvatars
 {
     private static readonly object Gate = new();
     private static readonly Dictionary<IUnityObjectBase, List<IAvatar>> ByClip = new(ReferenceEqualityComparer.Instance);
-    private static readonly HashSet<IUnityObjectBase> IkClips = new(ReferenceEqualityComparer.Instance);
+    private static readonly Dictionary<IUnityObjectBase, ClipReach> Reaches = new(ReferenceEqualityComparer.Instance);
     private static bool built;
 
     public static IReadOnlyList<IAvatar> Of(IAnimationClip clip)
@@ -38,11 +38,11 @@ internal static class ClipAvatars
         }
     }
 
-    public static bool UsesIk(IAnimationClip clip)
+    public static ClipReach ReachOf(IAnimationClip clip)
     {
         lock (Gate)
         {
-            return IkClips.Contains(clip);
+            return Reaches.TryGetValue(clip, out ClipReach reach) ? reach : default;
         }
     }
 
@@ -51,7 +51,7 @@ internal static class ClipAvatars
         lock (Gate)
         {
             ByClip.Clear();
-            IkClips.Clear();
+            Reaches.Clear();
             built = false;
         }
     }
@@ -154,24 +154,21 @@ internal static class ClipAvatars
     private static void CollectState(IAnimatorState state, HashSet<IAnimationClip> clips, bool ikPass)
     {
         IMotion? motion = state.Has_Motion() ? state.MotionP : state.MotionsP.Count > 0 ? state.MotionsP[0] : null;
-        CollectMotion(motion, clips, ikPass || state.IKOnFeet);
+        CollectMotion(motion, clips, ikPass, state.IKOnFeet);
     }
 
-    private static void CollectMotion(IMotion? motion, HashSet<IAnimationClip> clips, bool ik)
+    private static void CollectMotion(IMotion? motion, HashSet<IAnimationClip> clips, bool ikPass, bool ikOnFeet)
     {
         switch (motion)
         {
             case IAnimationClip clip:
                 clips.Add(clip);
-                if (ik)
-                {
-                    IkClips.Add(clip);
-                }
+                Reaches[clip] = Reaches.GetValueOrDefault(clip).With(ikPass, ikOnFeet);
                 break;
             case IBlendTree tree:
                 foreach (IChildMotion child in tree.Childs)
                 {
-                    CollectMotion(child.Motion.TryGetAsset(tree.Collection) as IMotion, clips, ik);
+                    CollectMotion(child.Motion.TryGetAsset(tree.Collection) as IMotion, clips, ikPass, ikOnFeet);
                 }
                 break;
         }

@@ -398,6 +398,12 @@
     "euler": { "component": "Ruri.Transform.LocalTransformComponent", "members": ["eulerAngles.X", "eulerAngles.Y", "eulerAngles.Z"] },
     "scale": { "component": "Ruri.Transform.LocalTransformComponent", "members": ["scale.X", "scale.Y", "scale.Z"] }
   },
+  "booleanCurveAttributes": ["m_IsActive", "m_Enabled"],
+  "scriptDecoders": {
+    "UnityEngine.InputSystem.InputActionAsset": "InputActionAsset",
+    "UnityEngine.InputSystem.InputActionReference": "InputActionReference",
+    "Cinemachine.NoiseSettings": "NoiseSettings"
+  },
   "curveProperties": {
     "GameObject": { "component": "Ruri.ComponentSpace.DisabledComponent", "members": { "m_IsActive": "Enabled" } },
     "AudioSource": { "component": "Ruri.ComponentSpace.AudioSourceComponent", "members": { "m_Enabled": "Enabled" } },
@@ -497,6 +503,7 @@
       "m_UpdateWhenOffscreen"
     ],
     "Light": [
+      "m_AreaSize",
       "m_BounceIntensity",
       "m_BoundingSphereOverride",
       "m_Cookie",
@@ -519,6 +526,9 @@
       "m_Shape",
       "m_UseBoundingSphereOverride",
       "m_UseViewFrustumForShadowCasterCull"
+    ],
+    "InputActionAsset": [
+      "m_ActionMaps[].m_Asset"
     ],
     "AudioSource": [
       "BypassEffects",

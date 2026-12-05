@@ -132,6 +132,10 @@ internal sealed class AzureNihilEngineMapping
 
     public Dictionary<string, CurvePropertyRow> CurveProperties { get; init; } = new();
 
+    public string[] BooleanCurveAttributes { get; init; } = [];
+
+    public Dictionary<string, string> ScriptDecoders { get; init; } = new();
+
     public Dictionary<string, Dictionary<string, long>> CurrentVersions { get; init; } = new();
 
     public Dictionary<string, Dictionary<string, string>> FieldRenames { get; init; } = new();
@@ -211,6 +215,11 @@ internal sealed class AzureNihilEngineMapping
             }
         }
         return false;
+    }
+
+    public bool IsBooleanCurveAttribute(string attribute)
+    {
+        return Array.IndexOf(BooleanCurveAttributes, attribute) >= 0;
     }
 
     public bool IsMetaTextKey(string key)

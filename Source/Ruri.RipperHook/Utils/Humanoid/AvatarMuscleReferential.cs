@@ -260,12 +260,15 @@ public sealed class AvatarMuscleReferential
         return RootChannelPlan.Bind(channelIndex);
     }
 
-    /// <summary>The hips' pose and the root's motion of one frame. The root transform the clip states is split by the clip's three Bake Into Pose
-    /// flags: an axis whose flag is set stays in the hips' pose, one whose flag is not set is the motion (the orientation only by its yaw).</summary>
+    /// <summary>The hips' pose and the root's motion of one frame, after mecanim::animation::EvaluateRootMotion: the root transform the clip
+    /// states is measured against a reference (the motion), the hips' pose is the root transform seen from it. The reference of an axis follows
+    /// the root unless its Bake Into Pose flag is set, then it stays at the clip's start; the Keep Original flags and the Level offset move the
+    /// reference by a constant (position by the start less its own, so the start lands on the origin, plus Level in height; orientation by the
+    /// start's yaw), and the orientation of the reference is the yaw of the root.</summary>
     public (Vector3 Position, Quaternion Rotation, (Vector3 Position, Quaternion Rotation) Motion)? BodyTransform(
         ReadOnlySpan<float> frame, in RootChannelPlan root, ReadOnlySpan<Quaternion> bodyQuats,
         ReadOnlySpan<bool> driven, bool bakePositionXz = true, bool bakePositionY = true,
-        bool bakeOrientation = true)
+        bool bakeOrientation = true, RootReference? reference = null)
     {
         if (!root.HasRootTranslation)
         {
@@ -301,31 +304,27 @@ public sealed class AvatarMuscleReferential
             rootTSimple = fullT - motionT;
             rootQ = Quaternion.Normalize(Quaternion.Inverse(motionQ) * fullQ);
         }
-        else if (bakePositionXz && bakePositionY && bakeOrientation)
-        {
-            rootTSimple = fullT;
-            rootQ = fullQ;
-            motionT = Vector3.Zero;
-            motionQ = Quaternion.Identity;
-        }
         else
         {
-            float rootX = bakePositionXz ? fullT.X : 0f;
-            float rootY = bakePositionY ? fullT.Y : 0f;
-            float rootZ = bakePositionXz ? fullT.Z : 0f;
-            rootTSimple = new Vector3(rootX, rootY, rootZ);
-            motionT = fullT - rootTSimple;
-            if (bakeOrientation)
+            RootReference start = reference ?? RootReference.Origin;
+            Quaternion startYaw = YawOf(start.StartQ);
+            Vector3 shift = new(0f, start.Level, 0f);
+            if (start.KeepPositionY)
             {
-                rootQ = fullQ;
-                motionQ = Quaternion.Identity;
+                shift.Y -= start.StartT.Y;
             }
-            else
+            if (start.KeepPositionXz)
             {
-                Quaternion twistY = Quaternion.Normalize(new Quaternion(0f, fullQ.Y, 0f, fullQ.W));
-                rootQ = Quaternion.Normalize(Quaternion.Inverse(twistY) * fullQ);
-                motionQ = twistY;
+                shift.X -= start.StartT.X;
+                shift.Z -= start.StartT.Z;
             }
+            Quaternion turn = start.KeepOrientation ? Quaternion.Conjugate(startYaw) : Quaternion.Identity;
+            motionQ = Quaternion.Normalize((bakeOrientation ? startYaw : YawOf(fullQ)) * turn);
+            motionT = new Vector3((bakePositionXz ? start.StartT.X : fullT.X) + shift.X,
+                (bakePositionY ? start.StartT.Y : fullT.Y) + shift.Y,
+                (bakePositionXz ? start.StartT.Z : fullT.Z) + shift.Z);
+            rootTSimple = fullT - motionT;
+            rootQ = Quaternion.Normalize(Quaternion.Conjugate(motionQ) * fullQ);
         }
         Vector3 rootT = Vector3.Transform(rootTSimple, Quaternion.Inverse(motionQ)) * _humanScale;
         (Vector3, Quaternion) motion = (motionT, motionQ);
@@ -343,6 +342,12 @@ public sealed class AvatarMuscleReferential
         Quaternion rHips = Quaternion.Normalize(rootQ * _qRest * Quaternion.Inverse(qProvisional));
         Vector3 tHips = rootT - Vector3.Transform(massCenterProvisional, rHips);
         return (HipsLocalPosition(tHips), HipsLocalRotation(rHips), motion);
+    }
+
+    private static Quaternion YawOf(Quaternion rotation)
+    {
+        float length = MathF.Sqrt(rotation.Y * rotation.Y + rotation.W * rotation.W);
+        return length > 1e-6f ? new Quaternion(0f, rotation.Y / length, 0f, rotation.W / length) : Quaternion.Identity;
     }
 
     /// <summary>The hips are solved in animator space; the transform they drive is local to the parent they really have.</summary>

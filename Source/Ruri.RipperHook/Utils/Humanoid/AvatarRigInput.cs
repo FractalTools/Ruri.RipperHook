@@ -167,6 +167,8 @@ public sealed class AvatarRigInput
 
     private static Vector3 ToVector3(IVector3Float? v) => v is null ? Vector3.Zero : new Vector3(v.X, v.Y, v.Z);
 
+    public static (Vector3 T, Quaternion Q) TransformOf(IXform xform) => (ToXformTranslation(xform), ToQuaternion(xform.Q));
+
     private static Vector3 ToXformTranslation(IXform xform)
     {
         return xform.Has_T3() ? ToVector3(xform.T3) : new Vector3(xform.T4!.X, xform.T4.Y, xform.T4.Z);

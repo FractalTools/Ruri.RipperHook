@@ -58,7 +58,8 @@ public static class HumanoidClipGenericizer
     /// the root's motion. They are not the clip's KeepOriginal* flags, which only choose what the root is measured against.</summary>
     public static SolvedHumanoidPose? Solve(AvatarMuscleReferential referential,
         List<(string Attribute, HermiteCurve Curve)> channels, float sampleRate,
-        bool bakePositionXz, bool bakePositionY, bool bakeOrientation)
+        bool bakePositionXz, bool bakePositionY, bool bakeOrientation, RootReference? reference = null,
+        (float Start, float Stop)? loopBlend = null)
     {
         if (channels.Count == 0 || !HasMuscleChannel(channels))
         {
@@ -84,7 +85,27 @@ public static class HumanoidClipGenericizer
             channels[c].Curve.SampleUniform(values, c, columnCount, frameCount, sampleRate);
         }
 
+        if (loopBlend is { } blend && blend.Stop > blend.Start)
+        {
+            for (int c = 0; c < columnCount; c++)
+            {
+                if (!AvatarMuscleReferential.IsMuscleAttribute(channels[c].Attribute))
+                {
+                    continue;
+                }
+                float delta = channels[c].Curve.Evaluate(blend.Start) - channels[c].Curve.Evaluate(blend.Stop);
+                for (int f = 0; f < frameCount; f++)
+                {
+                    values[f * columnCount + c] += delta * Math.Clamp((f / sampleRate - blend.Start) / (blend.Stop - blend.Start), 0f, 1f);
+                }
+            }
+        }
+
         RootChannelPlan root = referential.BindClip(channelIndex);
+        if (reference is not null && root.HasMotion)
+        {
+            return null;
+        }
 
         int slotCount = AvatarMuscleReferential.SlotCount;
         Quaternion[] quats = new Quaternion[slotCount];
@@ -121,7 +142,7 @@ public static class HumanoidClipGenericizer
             if (referential.Hips is { } hips && hipsPositions is not null)
             {
                 var body = referential.BodyTransform(frame, root, quats, driven,
-                    bakePositionXz, bakePositionY, bakeOrientation);
+                    bakePositionXz, bakePositionY, bakeOrientation, reference);
                 if (body is not null)
                 {
                     (Vector3 position, Quaternion rotation, (Vector3 motionT, Quaternion motionQ)) = body.Value;
@@ -130,7 +151,10 @@ public static class HumanoidClipGenericizer
                     motionPositions[f] = motionT;
                     motionRotations[f] = motionQ;
                     hasHips = true;
-                    if (motionT.LengthSquared() > 1e-10f || MathF.Abs(motionQ.W) < 0.99999995f)
+                    bool moved = reference is null
+                        ? motionT.LengthSquared() > 1e-10f || MathF.Abs(motionQ.W) < 0.99999995f
+                        : (motionT - motionPositions[0]).LengthSquared() > 1e-10f || MathF.Abs(Quaternion.Dot(motionQ, motionRotations[0])) < 0.99999995f;
+                    if (moved)
                     {
                         hasMotion = true;
                     }

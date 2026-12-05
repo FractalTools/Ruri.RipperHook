@@ -6,6 +6,7 @@ using AssetRipper.SourceGenerated.Classes.ClassID_90;
 using AssetRipper.SourceGenerated.Subclasses.FloatCurve;
 using AssetRipper.SourceGenerated.Subclasses.QuaternionCurve;
 using AssetRipper.SourceGenerated.Subclasses.Vector3Curve;
+using Ruri.RipperHook.Animation;
 using Ruri.RipperHook.BlenderBridge;
 using Ruri.RipperHook.Humanoid;
 
@@ -15,7 +16,7 @@ internal static class ClipDecoder
 {
     private const int ZxyRotationOrder = 4;
     private const int UnweightedMode = 0;
-    private const int SpanLimit = 6;
+    private const int ClampWrap = 2;
     private const string Step = "Step";
     private const string Cubic = "Cubic";
     private const string Linear = "Linear";
@@ -24,18 +25,16 @@ internal static class ClipDecoder
 
     private readonly record struct Segments(int Step, int Smooth, int Partial);
 
-    private readonly record struct Settings(float StartTime, float StopTime, bool LoopTime, bool BakePositionXz, bool BakePositionY, bool BakeOrientation, string? RootOffsets);
+    private readonly record struct Settings(float StartTime, float StopTime, bool LoopTime, bool BakePositionXz, bool BakePositionY, bool BakeOrientation, string? Unsupported);
 
     private sealed class State
     {
         public int Curves { get; set; }
 
-        public bool Deferred { get; set; }
-
         public bool Refused { get; set; }
     }
 
-    public static ObjectValue? Decode(IAnimationClip clip, ReferenceResolver references, GapReport gaps, string file)
+    public static ObjectValue? Decode(IAnimationClip clip, ReferenceResolver references, AzureNihilEngineMapping mapping, GapReport gaps, string file)
     {
         string where = $"{file}: {clip.Name}";
         gaps.Add(GapCategories.ClipPlan, "clips read", where);
@@ -46,6 +45,11 @@ internal static class ClipDecoder
             return null;
         }
         Settings settings = SettingsOf(clip);
+        if (settings.Unsupported is not null)
+        {
+            gaps.Add(GapCategories.ClipRefused, "clip with an orientation offset, cycle offset or mirror the solver does not apply", $"{where} ({settings.Unsupported})");
+            return null;
+        }
         SolvedHumanoidPose? pose = null;
         if (HumanoidClipGenericizer.HasMuscleCurves(clip) && !TrySolve(clip, settings, gaps, where, out pose))
         {
@@ -95,7 +99,7 @@ internal static class ClipDecoder
             }
             if (pose is not null && AvatarMuscleReferential.IsGoalAttribute(attribute))
             {
-                gaps.Add(GapCategories.ClipPlan, ClipAvatars.UsesIk(clip) ? "humanoid IK goal curves dropped, clip reached by an IK-enabled state or layer" : "humanoid IK goal curves dropped, clip reached by no IK-enabled state or layer", $"{where}: {attribute}");
+                gaps.Add(GapCategories.ClipPlan, attribute.Contains("Foot", StringComparison.Ordinal) ? "humanoid foot goal curves dropped" : "humanoid hand goal curves dropped", $"{where}: {attribute}");
                 continue;
             }
             string className = ClipCurveBlob.NativeClassName(curve.ClassID) ?? curve.ClassID.ToString();
@@ -113,14 +117,10 @@ internal static class ClipDecoder
             {
                 gaps.Add(GapCategories.ClipPlan, "float curve without an engine component and member", $"{className}.{attribute}");
             }
-            AddCurve(curves, state, gaps, where, null, "Float", 1, curve.Path.String, KeysOf(curve), curve.Curve.PreInfinity, curve.Curve.PostInfinity, property);
+            AddCurve(curves, state, gaps, where, null, "Float", 1, curve.Path.String, KeysOf(curve), curve.Curve.PreInfinity, curve.Curve.PostInfinity, property, mapping.IsBooleanCurveAttribute(attribute));
         }
-        if (state.Refused || state.Deferred)
+        if (state.Refused)
         {
-            if (state.Deferred)
-            {
-                gaps.Add(GapCategories.ClipPlan, "clip held back: a curve mixes step and smooth segments", where);
-            }
             return null;
         }
         ObjectValue result = new();
@@ -149,7 +149,30 @@ internal static class ClipDecoder
         }
         gaps.Add(GapCategories.ClipPlan, pose is null ? "clips written" : "humanoid clips written", where);
         gaps.Add(GapCategories.ClipPlan, "curves written", null, state.Curves);
+        CountReach(clip, gaps, where, pose is not null);
         return result;
+    }
+
+    private static void CountReach(IAnimationClip clip, GapReport gaps, string where, bool humanoid)
+    {
+        ClipReach reach = ClipAvatars.ReachOf(clip);
+        string kind = humanoid ? "written humanoid clip" : "written clip";
+        if (reach.FeetOn)
+        {
+            gaps.Add(GapCategories.ClipPlan, $"{kind} reached by a state with IK on feet", where);
+        }
+        if (reach.FeetOn && reach.FeetOff)
+        {
+            gaps.Add(GapCategories.ClipPlan, $"{kind} reached by states with and without IK on feet", where);
+        }
+        if (reach.PassOn)
+        {
+            gaps.Add(GapCategories.ClipPlan, $"{kind} reached through a layer with IK pass", where);
+        }
+        if (reach.PassOn && reach.PassOff)
+        {
+            gaps.Add(GapCategories.ClipPlan, $"{kind} reached through layers with and without IK pass", where);
+        }
     }
 
     private static void CountEulerCurves(IAnimationClip clip, GapReport gaps, string where)
@@ -165,10 +188,10 @@ internal static class ClipDecoder
     {
         if (clip.MuscleClip_C74 is { } constant)
         {
-            string? offsets = constant.Level != 0f || constant.OrientationOffsetY != 0f || constant.CycleOffset != 0f || constant.Mirror
-                ? $"level {constant.Level}, orientation offset {constant.OrientationOffsetY}, cycle offset {constant.CycleOffset}, mirror {constant.Mirror}"
+            string? unsupported = constant.OrientationOffsetY != 0f || constant.CycleOffset != 0f || constant.Mirror
+                ? $"orientation offset {constant.OrientationOffsetY}, cycle offset {constant.CycleOffset}, mirror {constant.Mirror}"
                 : null;
-            return new Settings(constant.StartTime, constant.StopTime, constant.LoopTime, constant.LoopBlendPositionXZ, constant.LoopBlendPositionY, constant.LoopBlendOrientation, offsets);
+            return new Settings(constant.StartTime, constant.StopTime, constant.LoopTime, constant.LoopBlendPositionXZ, constant.LoopBlendPositionY, constant.LoopBlendOrientation, unsupported);
         }
         if (clip.MuscleClipInfo_C74 is { } info)
         {
@@ -180,16 +203,32 @@ internal static class ClipDecoder
     private static bool TrySolve(IAnimationClip clip, Settings settings, GapReport gaps, string where, out SolvedHumanoidPose? pose)
     {
         pose = null;
+        List<(string Attribute, HermiteCurve Curve)> channels = HumanoidClipGenericizer.CollectMuscleChannels(clip);
+        if (clip.MuscleClip_C74 is { } flags)
+        {
+            gaps.Add(GapCategories.ClipPlan, $"humanoid clip root flags: bake xz {flags.LoopBlendPositionXZ} y {flags.LoopBlendPositionY} orientation {flags.LoopBlendOrientation}; keep original xz {flags.KeepOriginalPositionXZ} y {flags.KeepOriginalPositionY} orientation {flags.KeepOriginalOrientation}; height from feet {flags.HeightFromFeet}; level set {flags.Level != 0f}; loop time {flags.LoopTime} blend {flags.LoopBlend}; motion curves {channels.Exists(static channel => channel.Attribute.StartsWith("Motion", StringComparison.Ordinal))}", where);
+        }
         IReadOnlyList<IAvatar> avatars = ClipAvatars.Of(clip);
         if (avatars.Count != 1)
         {
             gaps.Add(GapCategories.ClipPlan, $"humanoid clip held back, avatars: {avatars.Count}", $"{where} ({string.Join(", ", avatars.Select(static avatar => avatar.GetBestName()))})");
             return false;
         }
-        if (settings.RootOffsets is not null)
+        if (ClipAvatars.ReachOf(clip).FeetOn)
         {
-            gaps.Add(GapCategories.ClipPlan, "humanoid clip held back: root offsets the solver does not apply", $"{where} ({settings.RootOffsets})");
+            gaps.Add(GapCategories.ClipPlan, "humanoid clip held back, reached by a state with IK on feet", where);
             return false;
+        }
+        RootReference? reference = null;
+        if (clip.MuscleClip_C74 is { } constant)
+        {
+            if (constant.HeightFromFeet)
+            {
+                gaps.Add(GapCategories.ClipRefused, "humanoid clip with height from feet, which the solver does not apply", where);
+                return false;
+            }
+            (Vector3 startT, Quaternion startQ) = AvatarRigInput.TransformOf(constant.StartX);
+            reference = new RootReference(startT, startQ, constant.KeepOriginalPositionXZ, constant.KeepOriginalPositionY, constant.KeepOriginalOrientation, constant.Level);
         }
         AvatarMuscleReferential? referential = AvatarMuscleReferential.TryCreate(avatars[0]);
         if (referential is null)
@@ -197,7 +236,8 @@ internal static class ClipDecoder
             gaps.Add(GapCategories.ClipRefused, "humanoid clip whose avatar has no muscle rig", $"{where} ({avatars[0].GetBestName()})");
             return false;
         }
-        pose = HumanoidClipGenericizer.Solve(referential, HumanoidClipGenericizer.CollectMuscleChannels(clip), clip.SampleRate_C74, settings.BakePositionXz, settings.BakePositionY, settings.BakeOrientation);
+        (float, float)? loopBlend = clip.MuscleClip_C74 is { LoopTime: true, LoopBlend: true } ? (settings.StartTime, settings.StopTime) : null;
+        pose = HumanoidClipGenericizer.Solve(referential, channels, clip.SampleRate_C74, settings.BakePositionXz, settings.BakePositionY, settings.BakeOrientation, reference, loopBlend);
         if (pose is null)
         {
             gaps.Add(GapCategories.ClipRefused, "humanoid clip without a solvable pose", $"{where} ({avatars[0].GetBestName()})");
@@ -251,7 +291,7 @@ internal static class ClipDecoder
         gaps.Add(GapCategories.ClipPlan, $"curves by interpolation: {Linear}", null);
     }
 
-    private static void AddCurve(ArrayValue curves, State state, GapReport gaps, string where, string? evaluator, string valueKind, int width, string path, List<Key> keys, int preInfinity, int postInfinity, ObjectValue? property)
+    private static void AddCurve(ArrayValue curves, State state, GapReport gaps, string where, string? evaluator, string valueKind, int width, string path, List<Key> keys, int preInfinity, int postInfinity, ObjectValue? property, bool boolean = false)
     {
         if (keys.Exists(static key => key.Weighted))
         {
@@ -262,9 +302,16 @@ internal static class ClipDecoder
         (string? interpolation, Segments segments) = InterpolationOf(keys, width);
         if (interpolation is null)
         {
-            state.Deferred = true;
-            gaps.Add(GapCategories.ClipPlan, "curve that mixes step and smooth segments", $"{where}: {path} ({evaluator ?? LabelOf(property)}; step {segments.Step}, smooth {segments.Smooth}, partial lanes {segments.Partial}; smooth {SmoothSpans(keys)})");
-            return;
+            if (!boolean || width != 1 || preInfinity != ClampWrap || postInfinity != ClampWrap)
+            {
+                gaps.Add(GapCategories.ClipRefused, "curve that mixes step and smooth segments and is not a clamped boolean", $"{where}: {path} ({evaluator ?? LabelOf(property)}; step {segments.Step}, smooth {segments.Smooth}, partial lanes {segments.Partial}; wraps {preInfinity}, {postInfinity})");
+                state.Refused = true;
+                return;
+            }
+            (float[] flipTimes, float[] flipValues) = BooleanCurve.Flips(keys.Select(static key => key.Time).ToArray(), keys.Select(static key => key.Value[0]).ToArray(), keys.Select(static key => key.In[0]).ToArray(), keys.Select(static key => key.Out[0]).ToArray());
+            keys = flipTimes.Select((time, index) => new Key(time, [flipValues[index]], [0f], [0f], false)).ToList();
+            interpolation = Step;
+            gaps.Add(GapCategories.ClipPlan, "boolean curve with mixed segments written as step", $"{where}: {path} (step {segments.Step}, smooth {segments.Smooth}; {keys.Count} keys)");
         }
         ObjectValue curve = new();
         curve.Add("target", ScalarValue.FromText(path));
@@ -304,19 +351,6 @@ internal static class ClipDecoder
         curves.Items.Add(curve);
         state.Curves++;
         gaps.Add(GapCategories.ClipPlan, $"curves by interpolation: {interpolation}", null);
-    }
-
-    private static string SmoothSpans(List<Key> keys)
-    {
-        List<string> spans = new();
-        for (int index = 0; index + 1 < keys.Count && spans.Count < SpanLimit; index++)
-        {
-            if (!float.IsInfinity(keys[index].Out[0]) && !float.IsInfinity(keys[index + 1].In[0]))
-            {
-                spans.Add($"{keys[index].Time:R}->{keys[index + 1].Time:R} value {keys[index].Value[0]:R}->{keys[index + 1].Value[0]:R}");
-            }
-        }
-        return string.Join(", ", spans);
     }
 
     private static string LabelOf(ObjectValue? property)
