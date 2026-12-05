@@ -6,6 +6,7 @@ using System;
 using System.Collections;
 using System.Collections.Concurrent;
 using System.Collections.Generic;
+using System.Linq;
 using System.Reflection;
 using System.Runtime.CompilerServices;
 
@@ -105,8 +106,10 @@ namespace Ruri.Hook.Utils
             HookLogger.LogSuccessRaw($"    [+] Hooked {srcMethod.DeclaringType?.Name}.{srcMethod.Name} -> {func.Method.Name}");
         }
 
-        public static void RetargetCall(MethodInfo srcMethod, MethodInfo targetMethod, int maxArgIndex = 1, bool isBefore = true, bool isReturn = true)
+        public static void RetargetCall(MethodInfo srcMethod, MethodInfo targetMethod, bool isBefore = true, bool isReturn = true)
         {
+            Type[] arguments = ArgumentTypes(srcMethod);
+            RequireTypeSafeCall(srcMethod, targetMethod, arguments, isReturn);
             HookInlining.Require(srcMethod);
             var callKey = (srcMethod, isBefore, isReturn);
             SupersedePrevious(_callHookedSources, callKey, $"{srcMethod.DeclaringType?.Name}.{srcMethod.Name}");
@@ -116,7 +119,7 @@ namespace Ruri.Hook.Utils
                 var ilCursor = new ILCursor(il);
                 Action inject = () =>
                 {
-                    for (var i = 0; i <= maxArgIndex; i++)
+                    for (var i = 0; i < arguments.Length; i++)
                     {
                         switch (i)
                         {
@@ -166,11 +169,37 @@ namespace Ruri.Hook.Utils
             HookManager.Register(callHook);
             _callHookedSources[callKey] = callHook;
             HookManager.RegisterCleanup(() => _callHookedSources.Remove(callKey));
+        }
 
-            if (targetMethod.Name != "Universal_ReadRelease")
+        private static Type[] ArgumentTypes(MethodInfo method)
+        {
+            IEnumerable<Type> parameters = method.GetParameters().Select(static parameter => parameter.ParameterType);
+            if (method.IsStatic)
             {
-                HookLogger.LogSuccessRaw($"    [+] Hooked {srcMethod.DeclaringType?.Name}.{srcMethod.Name} -> {targetMethod.Name}");
+                return parameters.ToArray();
             }
+            Type instance = method.DeclaringType!;
+            return parameters.Prepend(instance.IsValueType ? instance.MakeByRefType() : instance).ToArray();
+        }
+
+        private static void RequireTypeSafeCall(MethodInfo srcMethod, MethodInfo targetMethod, Type[] arguments, bool isReturn)
+        {
+            ParameterInfo[] parameters = targetMethod.GetParameters();
+            bool returnFits = !isReturn || (targetMethod.ReturnType == typeof(bool) && srcMethod.ReturnType == typeof(void)) || Fits(targetMethod.ReturnType, srcMethod.ReturnType);
+            if (targetMethod.IsStatic && parameters.Length == arguments.Length && returnFits && parameters.All(parameter => Fits(arguments[parameter.Position], parameter.ParameterType)))
+            {
+                return;
+            }
+            throw new InvalidOperationException(
+                $"{targetMethod.DeclaringType?.Name}.{targetMethod.Name} cannot take over {srcMethod.DeclaringType?.Name}.{srcMethod.Name}: " +
+                $"it must be static and take ({string.Join(", ", arguments.Select(static argument => argument.Name))})" +
+                (isReturn ? $", returning {srcMethod.ReturnType.Name}" : "") +
+                ", because the call passes the upstream arguments, its instance first, as they are.");
+        }
+
+        private static bool Fits(Type value, Type slot)
+        {
+            return value.IsValueType || value.IsByRef || value.IsPointer || slot.IsByRef ? value == slot : slot.IsAssignableFrom(value);
         }
 
         #endregion

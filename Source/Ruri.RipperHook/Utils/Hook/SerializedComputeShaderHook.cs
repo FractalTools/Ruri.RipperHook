@@ -19,7 +19,7 @@ using Ruri.RipperHook.Core.TypeTree;
 
 namespace Ruri.RipperHook.HookUtils;
 
-public sealed class SerializedComputeShaderHook : CommonHook, IHookModule
+public sealed class SerializedComputeShaderHook : RipperHookCommon, IHookModule
 {
     public void OnApply()
     {

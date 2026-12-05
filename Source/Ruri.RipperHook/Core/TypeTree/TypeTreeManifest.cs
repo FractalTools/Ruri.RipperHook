@@ -9,7 +9,7 @@ public sealed class TypeTreeManifest
 {
     public const string BlobName = "ruri.versions";
 
-    public const int CurrentFormatVersion = 2;
+    public const int CurrentFormatVersion = 3;
 
     [JsonPropertyName("formatVersion")]
     public int FormatVersion { get; set; } = CurrentFormatVersion;
@@ -42,6 +42,9 @@ public sealed class TypeTreeManifest
 
         [JsonPropertyName("engine")]
         public string Engine { get; set; } = "";
+
+        [JsonPropertyName("drifted")]
+        public List<int> DriftedClasses { get; set; } = new();
     }
 
     private Dictionary<string, LineageEntry>? byKey;

@@ -23,7 +23,7 @@ namespace Ruri.RipperHook.AR;
 /// <para>THE READ, put behind a lock so the conversion is safe to run on every core -- see
 /// <see cref="ReadImageDataSerially"/>.</para>
 /// </summary>
-public class TextureConversionHook : CommonHook, IHookModule
+public class TextureConversionHook : RipperHookCommon, IHookModule
 {
     public void OnApply()
     {

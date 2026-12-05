@@ -23,7 +23,7 @@ namespace Ruri.RipperHook.AR;
 /// (<c>TypeTree/&lt;major&gt;/&lt;版本&gt;/classes.json</c>)按这个 id 查类名,再判断那份数据要不要。
 /// 绝大多数 fork 附加类(碰撞体/遮挡体)本就与消费侧无关,真需要的按 shader 那套回填即可。
 /// </summary>
-public class ForkClassGuidHook : CommonHook, IHookModule
+public class ForkClassGuidHook : RipperHookCommon, IHookModule
 {
     public const string Marker = "f0rkc1a55";
 

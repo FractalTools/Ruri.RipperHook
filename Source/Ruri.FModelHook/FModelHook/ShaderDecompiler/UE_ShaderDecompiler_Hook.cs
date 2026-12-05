@@ -45,7 +45,7 @@ namespace Ruri.FModelHook.ShaderDecompiler
         }
 
         [RetargetMethod(typeof(CUE4ParseViewModel), "ExportData", true, false)]
-        public static void ExportData_Hook(CUE4ParseViewModel self, GameFile entry, bool updateUi)
+        public static void ExportData_Hook(CUE4ParseViewModel self, GameFile entry)
         {
             if (self.Provider is AbstractFileProvider abstractProvider)
             {

@@ -21,7 +21,7 @@ public sealed class HookMenuBootstrap : RuriHook
     private static int _runOnceGuard;
     private const string HostConfigFileName = "RuriFModelHook.json";
 
-    [RetargetMethod(typeof(MainWindow), "OnLoaded", true, false)]
+    [RetargetMethod(typeof(MainWindow), "OnLoaded", true, false, typeof(object), typeof(RoutedEventArgs))]
     public static void OnLoaded_Before(MainWindow self, object sender, RoutedEventArgs e)
     {
         if (System.Threading.Interlocked.Exchange(ref _runOnceGuard, 1) == 1) return;

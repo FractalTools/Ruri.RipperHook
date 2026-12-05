@@ -126,13 +126,9 @@ namespace Ruri.Hook.Core
 
             HookBaselines.Verify(methodSrc, HookManager.CurrentScopeId);
 
-            int srcParamCount = methodSrc.GetParameters().Length;
-
-            if (methodSrc.IsStatic) srcParamCount--;
-
             try
             {
-                ReflectionExtensions.RetargetCall(methodSrc, methodDest, srcParamCount, attr.IsBefore, attr.IsReturn);
+                ReflectionExtensions.RetargetCall(methodSrc, methodDest, attr.IsBefore, attr.IsReturn);
             }
             catch (Exception ex)
             {
@@ -140,6 +136,7 @@ namespace Ruri.Hook.Core
                     $"[HookRegistry] Retarget failed: {methodSrc.DeclaringType?.FullName}.{methodSrc.Name} -> " +
                     $"{methodDest.DeclaringType?.FullName}.{methodDest.Name}", ex);
             }
+            HookLogger.LogSuccessRaw($"    [+] Hooked {methodSrc.DeclaringType?.Name}.{methodSrc.Name} -> {methodDest.Name}");
         }
 
         private static MethodInfo ResolveSource(MethodInfo methodDest, RetargetMethodAttribute attr)

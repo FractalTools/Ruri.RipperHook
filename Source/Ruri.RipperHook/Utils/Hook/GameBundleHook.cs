@@ -19,7 +19,7 @@ using Ruri.RipperHook.Core;
 
 namespace Ruri.RipperHook.HookUtils.GameBundleHook;
 
-public class GameBundleHook : CommonHook, IHookModule
+public class GameBundleHook : RipperHookCommon, IHookModule
 {
     private static readonly MethodInfo FromSerializedFile = typeof(SerializedAssetCollection)
         .GetMethod("FromSerializedFile", ReflectionExtensions.PrivateStaticBindFlag());
@@ -334,16 +334,14 @@ public class GameBundleHook : CommonHook, IHookModule
     }
 
     [RetargetMethod(typeof(GameBundle), "InitializeFromPaths")]
-    public void InitializeFromPaths(IEnumerable<string> paths, AssetFactoryBase assetFactory, FileSystem fileSystem, IGameInitializer? initializer)
+    public static void InitializeFromPaths(GameBundle bundle, IEnumerable<string> paths, AssetFactoryBase assetFactory, FileSystem fileSystem, IGameInitializer? initializer)
     {
-        var _this = (object)this as GameBundle;
-
-        _this.ResourceProvider = initializer?.ResourceProvider;
+        bundle.ResourceProvider = initializer?.ResourceProvider;
         var fileStack = new List<FileBase>();
         UnityVersion defaultVersion = initializer is null ? default : initializer.DefaultVersion;
 
         var phase = System.Diagnostics.Stopwatch.StartNew();
-        CustomFilePreInitialize(_this, paths, fileStack, fileSystem, initializer?.DependencyProvider);
+        CustomFilePreInitialize(bundle, paths, fileStack, fileSystem, initializer?.DependencyProvider);
         long preInitializeMs = phase.ElapsedMilliseconds;
 
         phase.Restart();
@@ -361,16 +359,16 @@ public class GameBundleHook : CommonHook, IHookModule
             switch (fileStack[index])
             {
                 case SerializedFile serializedFile:
-                    FromSerializedFile.Invoke(null, new object[] { _this, serializedFile, assetFactory, defaultVersion });
+                    FromSerializedFile.Invoke(null, new object[] { bundle, serializedFile, assetFactory, defaultVersion });
                     break;
                 case FileContainer:
-                    _this.AddBundle(preBuiltBundles[index]!);
+                    bundle.AddBundle(preBuiltBundles[index]!);
                     break;
                 case ResourceFile resourceFile:
-                    _this.AddResource(resourceFile);
+                    bundle.AddResource(resourceFile);
                     break;
                 case FailedFile failedFile:
-                    _this.AddFailed(failedFile);
+                    bundle.AddFailed(failedFile);
                     break;
             }
         }

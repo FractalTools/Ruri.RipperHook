@@ -2,16 +2,12 @@ using System.Reflection;
 using System.Reflection.Metadata;
 using AssetRipper.SourceGenerated;
 using Ruri.Hook.Attributes;
-using Ruri.Hook.Core;
-using Ruri.RipperHook.Attributes;
 
 namespace Ruri.RipperHook.Core.TypeTree;
 
 /// <summary>
-/// The upstream methods type-tree hooks retarget from code: a decoder names the classes it re-reads by
-/// <see cref="TypeTreeHookAttribute"/>, and the hook lands on the <c>ReadRelease</c> of whichever generated version of each
-/// class its build resolves to -- so every version of every named class is a source. The generated assembly holds tens of
-/// thousands of types, so they are found by name in its metadata and only the matching ones are loaded.
+/// The upstream methods type-tree hooks retarget: the <c>ReadRelease</c> of every generated version of each class some packed
+/// build writes differently from its stock engine, found by name in the generated assembly's metadata so only those load.
 /// </summary>
 internal static class TypeTreeHookSources
 {
@@ -21,12 +17,9 @@ internal static class TypeTreeHookSources
     internal static unsafe IEnumerable<MethodBase> ReadReleaseMethods()
     {
         HashSet<string> namespaces = new(StringComparer.Ordinal);
-        foreach (Type hook in HookCatalog.TypesOf(typeof(TypeTreeHookSources).Assembly))
+        foreach (ClassIDType classID in TypeTreeDatabase.DriftedClasses())
         {
-            foreach (TypeTreeHookAttribute attribute in hook.GetCustomAttributes<TypeTreeHookAttribute>(false))
-            {
-                namespaces.Add(GeneratedNamespace + (int)attribute.ClassID);
-            }
+            namespaces.Add(GeneratedNamespace + (int)classID);
         }
 
         Assembly generated = typeof(ClassIDType).Assembly;

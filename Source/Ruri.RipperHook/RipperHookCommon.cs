@@ -1,6 +1,4 @@
 using System.Reflection;
-using AssetRipper.Assets;
-using AssetRipper.Assets.Generics;
 using AssetRipper.Assets.Metadata;
 using AssetRipper.IO.Endian;
 using AssetRipper.Primitives;
@@ -47,34 +45,20 @@ public abstract class RipperHookCommon : RuriHook
         CapabilityResolver.Apply(game, attr.Version, Registry);
     }
 
-    protected override void InitAttributeHook()
-    {
-        base.InitAttributeHook();
-    }
-
     protected void ProcessGameHooks()
     {
         var type = GetType();
         var ripperHookAttr = type.GetCustomAttribute<RipperHookAttribute>();
         if (ripperHookAttr == null) return;
 
-        var hookClassAttrs = type.GetCustomAttributes<TypeTreeHookAttribute>();
-        if (!hookClassAttrs.Any())
-        {
-            return;
-        }
-
-        HookLogger.LogRaw($"    Found {hookClassAttrs.Count()} TypeTreeHook attributes in {type.Name}.");
-
-        var classIds = hookClassAttrs.Select(a => a.ClassID).ToList();
-
         TypeTreeVersion targetVersion = GetTargetVersion(ripperHookAttr);
         if (targetVersion.IsEmpty)
         {
-            HookLogger.LogFailure($"[-] {type.Name} declares TypeTreeHook classes but no type tree version; override {nameof(GetTargetVersion)}.");
             return;
         }
 
+        List<ClassIDType> classIds = TypeTreeDatabase.DriftedClasses(targetVersion).ToList();
+        HookLogger.LogRaw($"    {type.Name} re-reads {classIds.Count} classes through its type tree.");
         HookClasses(classIds, targetVersion);
         HookUtils.TypeTreeFallbackHook.TypeTreeFallbackHook.KeepRaw(type.GetCustomAttributes<TypeTreeRawAttribute>().Select(a => a.ClassID));
     }
@@ -138,7 +122,7 @@ public abstract class RipperHookCommon : RuriHook
                 var readReleaseMethod = sourceType.GetMethod("ReadRelease", BindingFlags.Public | BindingFlags.Instance);
                 if (readReleaseMethod != null)
                 {
-                    ReflectionExtensions.RetargetCall(readReleaseMethod, universalDestMethod, 1, true, true);
+                    ReflectionExtensions.RetargetCall(readReleaseMethod, universalDestMethod);
                     HookLogger.LogSuccessRaw($"    [+] Hooked {sourceType.Name} -> type tree {classId}@{targetVersion}");
                 }
                 else
@@ -180,21 +164,5 @@ public abstract class RipperHookCommon : RuriHook
 
         object instance = mi.Invoke(null, new object[] { null!, lookupVersion })!;
         return instance.GetType();
-    }
-
-    protected void SetAssetListField<T>(Type type, string name, ref EndianSpanReader reader, bool isAlign = true) where T : UnityAssetBase, new()
-    {
-        var field = type.GetField(name, ReflectionExtensions.PrivateInstanceBindFlag());
-        if (field == null) return;
-
-        var fieldType = field.FieldType;
-        var filedObj = Activator.CreateInstance(fieldType);
-
-        if (isAlign)
-            ((AssetList<T>)filedObj).ReadRelease_ArrayAlign_Asset(ref reader);
-        else
-            ((AssetList<T>)filedObj).ReadRelease_Array_Asset(ref reader);
-
-        field.SetValue(this, filedObj);
     }
 }

@@ -65,7 +65,7 @@ public static class UnrealInstall
         {
             children = Directory.EnumerateDirectories(directory);
         }
-        catch (UnauthorizedAccessException)
+        catch (Exception exception) when (exception is UnauthorizedAccessException or DirectoryNotFoundException)
         {
             return;
         }

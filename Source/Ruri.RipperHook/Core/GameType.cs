@@ -35,4 +35,5 @@ public enum GameType
     SamabakeScramble,
     UnrealEngine,
     VRChat,
+    ExAstris,
 }

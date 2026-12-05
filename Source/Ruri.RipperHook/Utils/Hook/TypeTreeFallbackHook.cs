@@ -26,7 +26,7 @@ namespace Ruri.RipperHook.HookUtils.TypeTreeFallbackHook;
 /// two-structure form copies the release read over to the editor structure, and that copy has no
 /// case for an array of arrays -- a class holding one could not be read at all.
 /// </summary>
-public class TypeTreeFallbackHook : CommonHook, IHookModule
+public class TypeTreeFallbackHook : RipperHookCommon, IHookModule
 {
     private static readonly Type DualStructureObjectType = typeof(TypeTreeObject).GetNestedType("DoubleTypeTreeObject", BindingFlags.NonPublic)
         ?? throw new MissingMemberException(nameof(TypeTreeObject), "DoubleTypeTreeObject");

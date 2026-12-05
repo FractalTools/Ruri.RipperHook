@@ -36,16 +36,6 @@ namespace Ruri.Hook
             Registry.ApplyTypeHooks(GetType());
         }
 
-        protected void SetPrivateField(Type type, string name, object newValue)
-        {
-            type.GetField(name, ReflectionExtensions.PrivateInstanceBindFlag())?.SetValue(this, newValue);
-        }
-
-        protected object? GetPrivateField(Type type, string name)
-        {
-            return type.GetField(name, ReflectionExtensions.PrivateInstanceBindFlag())?.GetValue(this);
-        }
-
         /// <summary>
         /// Raised when a game decoder leaves the active set, before the newly desired hooks are
         /// applied. A decoder installs more than MonoMod detours -- it also assigns plain statics
