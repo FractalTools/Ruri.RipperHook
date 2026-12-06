@@ -11,6 +11,7 @@ using AssetRipper.SourceGenerated;
 using AssetRipper.SourceGenerated.Classes.ClassID_4;
 using AssetRipper.SourceGenerated.Extensions;
 using Ruri.RipperHook.BlenderBridge;
+using Ruri.RipperHook.HookUtils.ExportPlanHook;
 using MonoModHook = MonoMod.RuntimeDetour.Hook;
 
 namespace Ruri.RipperHook.CLI;
@@ -53,7 +54,6 @@ internal static class ExportFilter
     public static Dictionary<string, PrefabExport> CapturedPrefabs { get; } = new(StringComparer.Ordinal);
 
     private static MonoModHook? _exportHook;
-    private static bool _enabled;
 
     public static void Configure(HashSet<int> allowedClassIds, Regex[] names, int smokeTestLimit,
         bool failFast, bool capture = false)
@@ -68,7 +68,6 @@ internal static class ExportFilter
         Failures.Clear();
         Captured = capture ? new ExportedAssetIndex() : null;
         CapturedPrefabs.Clear();
-        _enabled = true;
     }
 
     public static void Install()
@@ -83,123 +82,79 @@ internal static class ExportFilter
             return;
         }
 
-        _exportHook = new MonoModHook(method,
-            (Action<Action<ProjectExporter, GameBundle, CoreConfiguration, FileSystem>, ProjectExporter, GameBundle, CoreConfiguration, FileSystem>)
-            ((orig, self, fileCollection, options, fileSystem) =>
-            {
-                if (!_enabled)
-                {
-                    orig(self, fileCollection, options, fileSystem);
-                    return;
-                }
-
-                FilteredExport(self, fileCollection, options, fileSystem);
-            }));
+        _exportHook = new MonoModHook(method, (Action<ProjectExporter, GameBundle, CoreConfiguration, FileSystem>)FilteredExport);
     }
 
     private static void FilteredExport(ProjectExporter exporter, GameBundle bundle, CoreConfiguration options, FileSystem fileSystem)
     {
-        var type = typeof(ProjectExporter);
-        var createCollections = type.GetMethod("CreateCollections", BindingFlags.NonPublic | BindingFlags.Instance)
-            ?? throw new InvalidOperationException("ProjectExporter.CreateCollections not found");
-        var preStarted = type.GetField(nameof(ProjectExporter.EventExportPreparationStarted), BindingFlags.NonPublic | BindingFlags.Instance);
-        var preFinished = type.GetField(nameof(ProjectExporter.EventExportPreparationFinished), BindingFlags.NonPublic | BindingFlags.Instance);
-        var started = type.GetField(nameof(ProjectExporter.EventExportStarted), BindingFlags.NonPublic | BindingFlags.Instance);
-        var progress = type.GetField(nameof(ProjectExporter.EventExportProgressUpdated), BindingFlags.NonPublic | BindingFlags.Instance);
-        var finished = type.GetField(nameof(ProjectExporter.EventExportFinished), BindingFlags.NonPublic | BindingFlags.Instance);
+        Raise(exporter, nameof(ProjectExporter.EventExportPreparationStarted));
+        List<IExportCollection> collections = (List<IExportCollection>)typeof(ProjectExporter)
+            .GetMethod("CreateCollections", BindingFlags.NonPublic | BindingFlags.Instance)!
+            .Invoke(exporter, [bundle])!;
+        Raise(exporter, nameof(ProjectExporter.EventExportPreparationFinished));
 
-        Invoke(preStarted, exporter);
-        var collectionsObj = createCollections.Invoke(exporter, new object[] { bundle });
-        var collections = ((IEnumerable<IExportCollection>)collectionsObj!).ToList();
-        Invoke(preFinished, exporter);
-
-        Invoke(started, exporter);
-
-        var containerType = AppDomain.CurrentDomain.GetAssemblies()
-            .Select(a => a.GetType("AssetRipper.Export.UnityProjects.ProjectAssetContainer"))
-            .FirstOrDefault(t => t != null)
-            ?? throw new InvalidOperationException("ProjectAssetContainer not found");
-
-        var container = (IExportContainer)Activator.CreateInstance(containerType,
-            BindingFlags.Instance | BindingFlags.NonPublic | BindingFlags.Public,
-            binder: null,
-            args: new object?[] { exporter, options, bundle.FetchAssets(), collections },
-            culture: null)!;
-
-        var currentCollectionField = containerType.GetProperty("CurrentCollection")
-            ?? throw new InvalidOperationException("ProjectAssetContainer.CurrentCollection not found");
-
-        int exportableCount = collections.Count(c => c.Exportable);
+        Raise(exporter, nameof(ProjectExporter.EventExportStarted));
+        ProjectAssetContainer container = new(exporter, options, bundle.FetchAssets(), collections);
+        int exportableCount = collections.Count(static collection => collection.Exportable);
         int currentExportable = 0;
-        int considered = 0;
-        int exported = 0;
-
-        for (int i = 0; i < collections.Count; i++)
+        int visited = 0;
+        try
         {
-            IExportCollection collection = collections[i];
-            currentCollectionField.SetValue(container, collection);
-            if (!collection.Exportable)
+            foreach (IExportCollection collection in ExportPlanHook.Create(bundle, collections).Collections)
             {
-                InvokeProgress(progress, exporter, i, collections.Count);
-                continue;
-            }
-
-            currentExportable++;
-            considered++;
-            Considered++;
-
-            if (!CollectionMatches(collection, out int? primaryClassId))
-            {
-                InvokeProgress(progress, exporter, i, collections.Count);
-                continue;
-            }
-
-            if (SmokeTestLimit > 0 && primaryClassId is int limitClassId)
-            {
-                if (ExportedByType.TryGetValue(limitClassId, out int already) && already >= SmokeTestLimit)
+                container.CurrentCollection = collection;
+                if (collection.Exportable)
                 {
-                    InvokeProgress(progress, exporter, i, collections.Count);
-                    continue;
+                    Export(container, collection, ++currentExportable, exportableCount, options.ProjectRootPath, fileSystem);
                 }
+                Raise(exporter, nameof(ProjectExporter.EventExportProgressUpdated), visited++, collections.Count);
             }
+        }
+        finally
+        {
+            Raise(exporter, nameof(ProjectExporter.EventExportFinished));
+        }
+    }
 
-            Logger.Info(LogCategory.ExportProgress, $"({currentExportable}/{exportableCount}) Exporting '{collection.Name}'");
-            try
-            {
-                bool ok = collection.Export(container, options.ProjectRootPath, fileSystem);
-                if (!ok)
-                {
-                    Logger.Warning(LogCategory.ExportProgress, $"Failed to export '{collection.Name}' ({collection.GetType().Name})");
-                }
-                else
-                {
-                    exported++;
-                    Exported++;
-                    if (primaryClassId is int classId)
-                    {
-                        ExportedByType[classId] = ExportedByType.GetValueOrDefault(classId) + 1;
-                    }
-                    if (Captured is not null)
-                    {
-                        Capture(Captured, container, collection);
-                    }
-                }
-            }
-            catch (Exception ex)
-            {
-                Failures.Add(new Failure(collection.Name, primaryClassId, $"{ex.GetType().Name}: {ex.Message}", ex.ToString()));
-                Logger.Error(LogCategory.ExportProgress, $"Failed to export '{collection.Name}' ({ex.GetType().Name}: {ex.Message})", ex);
-                if (FailFast)
-                {
-                    InvokeFinished(finished, exporter);
-                    throw;
-                }
-            }
-
-            InvokeProgress(progress, exporter, i, collections.Count);
+    private static void Export(ProjectAssetContainer container, IExportCollection collection, int current, int total, string projectRoot, FileSystem fileSystem)
+    {
+        Considered++;
+        if (!CollectionMatches(collection, out int? primaryClassId))
+        {
+            return;
+        }
+        if (SmokeTestLimit > 0 && primaryClassId is int limitClassId && ExportedByType.GetValueOrDefault(limitClassId) >= SmokeTestLimit)
+        {
+            return;
         }
 
-        InvokeFinished(finished, exporter);
+        Logger.Info(LogCategory.ExportProgress, $"({current}/{total}) Exporting '{collection.Name}'");
+        try
+        {
+            if (!collection.Export(container, projectRoot, fileSystem))
+            {
+                Logger.Warning(LogCategory.ExportProgress, $"Failed to export '{collection.Name}' ({collection.GetType().Name})");
+                return;
+            }
+            Exported++;
+            if (primaryClassId is int classId)
+            {
+                ExportedByType[classId] = ExportedByType.GetValueOrDefault(classId) + 1;
+            }
+            if (Captured is not null)
+            {
+                Capture(Captured, container, collection);
+            }
+        }
+        catch (Exception ex)
+        {
+            Failures.Add(new Failure(collection.Name, primaryClassId, $"{ex.GetType().Name}: {ex.Message}", ex.ToString()));
+            Logger.Error(LogCategory.ExportProgress, $"Failed to export '{collection.Name}' ({ex.GetType().Name}: {ex.Message})", ex);
+            if (FailFast)
+            {
+                throw;
+            }
+        }
     }
 
     /// <summary>
@@ -285,21 +240,11 @@ internal static class ExportFilter
         return true;
     }
 
-    private static void Invoke(FieldInfo? eventField, ProjectExporter exporter)
+    private static void Raise(ProjectExporter exporter, string eventName, params object[] arguments)
     {
-        if (eventField?.GetValue(exporter) is Delegate del)
+        if (typeof(ProjectExporter).GetField(eventName, BindingFlags.NonPublic | BindingFlags.Instance)?.GetValue(exporter) is Delegate handlers)
         {
-            del.DynamicInvoke();
+            handlers.DynamicInvoke(arguments);
         }
     }
-
-    private static void InvokeProgress(FieldInfo? eventField, ProjectExporter exporter, int i, int n)
-    {
-        if (eventField?.GetValue(exporter) is Delegate del)
-        {
-            del.DynamicInvoke(i, n);
-        }
-    }
-
-    private static void InvokeFinished(FieldInfo? eventField, ProjectExporter exporter) => Invoke(eventField, exporter);
 }
