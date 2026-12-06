@@ -47,6 +47,7 @@
 | CLI 入口 | `Ruri.RipperHook.CLI.exe` |
 | 列出可用 Hook | `Ruri.RipperHook.CLI.exe --list-hooks` |
 | Headless 导出 | `Ruri.RipperHook.CLI.exe --hook <Id> --load <path> --export <dir>` |
+| Headless 直写模组根 | `Ruri.RipperHook.CLI.exe --hook <Id> --load <path> --mod-root <dir>`(替代 --export:导出暂存在该目录同卷,按类名镜像进去,源里没有的文件删、相同的不动;Assets 之外的导出文件留在临时目录 RipperHookModRoot) |
 
 只想在 Blender 里用的话不用自己编:RuriRipperImporter 的偏好设置里点 **Download / Update RipperHook** 会下载最新构建并把 Bin Dir 指过去。
 

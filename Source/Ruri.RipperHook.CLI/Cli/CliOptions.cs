@@ -7,11 +7,14 @@ using AssetRipper.Import.Logging;
 
 namespace Ruri.RipperHook.CLI;
 
-internal sealed class CliOptions
+internal sealed record CliOptions
 {
     public string[] Hooks { get; init; } = [];
     public string[] LoadPaths { get; init; } = [];
     public string? ExportPath { get; init; }
+
+    /// <summary>The mod root the export is written into; the export itself is staged and mirrored into the mod root's folders (ModRootSync).</summary>
+    public string? ModRootPath { get; init; }
     public bool ListHooks { get; init; }
     public string[] Types { get; init; } = [];
     public Regex[] Names { get; init; } = [];
@@ -70,6 +73,7 @@ internal sealed class CliOptionsBinder : BinderBase<CliOptions>
     public Option<string[]> Hook { get; }
     public Option<string[]> Load { get; }
     public Option<string?> Export { get; }
+    public Option<string?> ModRoot { get; }
     public Option<bool> ListHooks { get; }
     public Option<string[]> Types { get; }
     public Option<Regex[]> Names { get; }
@@ -127,6 +131,7 @@ internal sealed class CliOptionsBinder : BinderBase<CliOptions>
             AllowMultipleArgumentsPerToken = true,
         };
         Export = new Option<string?>("--export", "Export directory.");
+        ModRoot = new Option<string?>("--mod-root", "Mod root to export into: the export is staged on the mod root's volume, mirrored into the mod's exporter-owned folders (art classes into Assets/Arts/<Class>, the rest into Assets/Data/Gameplay/<Class>; files the export no longer has are deleted) and the staging folder is removed. Replaces --export.");
         ListHooks = new Option<bool>("--list-hooks", "List every available hook id and exit (code 3).");
         Types = new Option<string[]>("--types", "Filter to these ClassID names (repeatable; e.g. Shader Texture2D).")
         {
@@ -238,6 +243,7 @@ internal sealed class CliOptionsBinder : BinderBase<CliOptions>
             Hook,
             Load,
             Export,
+            ModRoot,
             ListHooks,
             Types,
             Names,
@@ -279,6 +285,7 @@ internal sealed class CliOptionsBinder : BinderBase<CliOptions>
             Hooks = pr.GetValueForOption(Hook) ?? [],
             LoadPaths = pr.GetValueForOption(Load) ?? [],
             ExportPath = pr.GetValueForOption(Export),
+            ModRootPath = pr.GetValueForOption(ModRoot),
             ListHooks = pr.GetValueForOption(ListHooks),
             Types = pr.GetValueForOption(Types) ?? [],
             Names = pr.GetValueForOption(Names) ?? [],

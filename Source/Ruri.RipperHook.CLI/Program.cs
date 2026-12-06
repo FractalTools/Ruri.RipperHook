@@ -87,7 +87,30 @@ internal static class Program
             return 1;
         }
 
-        return HeadlessRunner.Run(opts);
+        return opts.ModRootPath is { Length: > 0 } modRoot ? RunIntoModRoot(opts, modRoot) : HeadlessRunner.Run(opts);
+    }
+
+    private static int RunIntoModRoot(CliOptions opts, string modRoot)
+    {
+        if (opts.ExportPath is not null)
+        {
+            Console.Error.WriteLine("[Ruri.CLI] --mod-root replaces --export: the export is staged and mirrored into the mod root, not kept anywhere else.");
+            return 1;
+        }
+        string staging = ModRootSync.StagingFor(modRoot);
+        try
+        {
+            int code = HeadlessRunner.Run(opts with { ExportPath = staging });
+            if (code == 0)
+            {
+                Console.Error.WriteLine(ModRootSync.Run(staging, modRoot));
+            }
+            return code;
+        }
+        finally
+        {
+            ModRootSync.DeleteStaging(staging);
+        }
     }
 
     private static void ApplyHooks(CliOptions opts)
