@@ -175,7 +175,7 @@ public sealed class AvatarRigInput
         return xform.Has_T3() ? ToVector3(xform.T3) : new Vector3(xform.T4!.X, xform.T4.Y, xform.T4.Z);
     }
 
-    private static Vector3 ToXformScale(IXform xform)
+    public static Vector3 ScaleOf(IXform xform)
     {
         return xform.Has_S3() ? ToVector3(xform.S3) : new Vector3(xform.S4!.X, xform.S4.Y, xform.S4.Z);
     }
@@ -199,7 +199,7 @@ public sealed class AvatarRigInput
         {
             IXform local = pose.X[chain[index]];
             world = (world.T + Vector3.Transform(world.S * ToXformTranslation(local), world.Q),
-                Quaternion.Normalize(world.Q * ToQuaternion(local.Q)), world.S * ToXformScale(local));
+                Quaternion.Normalize(world.Q * ToQuaternion(local.Q)), world.S * ScaleOf(local));
         }
         return world;
     }
