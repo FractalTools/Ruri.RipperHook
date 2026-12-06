@@ -90,18 +90,12 @@ jobs:
         shell: pwsh
         run: dotnet --info
 
-      - name: Build FModelHook GUI
+      - name: Build FModelHook CLI
         shell: pwsh
         # NuGet sources come from the repo-root nuget.config (nuget.org + SamboyDev); no
         # --configfile, so AssetRipper\nuget.config never shadows nuget.org.
         # -p:PureRelease=true reaches the referenced Ruri.RipperHook: the game-hook submodule
         # is not checked out here, and the pure kernel is what a module ships against.
-        run: dotnet build "Source\Ruri.FModelHook.GUI\Ruri.FModelHook.GUI.csproj" -c $env:BUILD_CONFIGURATION -p:PureRelease=true -m:1
-
-      - name: Build FModelHook CLI
-        shell: pwsh
-        # Sibling exe project (not referenced by the GUI project), shares the GUI's
-        # output folder -- must be built explicitly or its .exe never gets produced.
         run: dotnet build "Source\Ruri.FModelHook.CLI\Ruri.FModelHook.CLI.csproj" -c $env:BUILD_CONFIGURATION -p:PureRelease=true -m:1
 
       - name: Upload FModelHook artifact
@@ -129,7 +123,7 @@ jobs:
 
       - name: Update required submodules
         shell: pwsh
-        # Only what Ruri.RipperHook.GUI / .CLI actually reference: FModel is not in their
+        # Only what Ruri.RipperHook.CLI actually references: FModel is not in its
         # project graph, and Ruri.GameHook is stripped by PureRelease.
         # git aborts the whole update when any path here is missing from .gitmodules, leaving
         # every submodule uninitialized. Unchecked, that surfaces as thousands of CS0234s in
@@ -180,22 +174,13 @@ jobs:
         shell: pwsh
         run: dotnet --info
 
-      - name: Build Pure RipperHook
-        working-directory: Source/Ruri.RipperHook.GUI
+      - name: Build RipperHook CLI
+        working-directory: Source/Ruri.RipperHook.CLI
         shell: cmd
         # NuGet sources come from the repo-root nuget.config (nuget.org + SamboyDev).
         # AssetRipper\nuget.config only declares SamboyDev and silently shadows nuget.org
         # when passed via --configfile, causing NU1101 for public packages like
         # K4os.Compression.LZ4 / SharpCompress / Microsoft.NET.ILLink.Tasks.
-        run: dotnet build -c Release -p:PureRelease=true
-
-      - name: Build RipperHook CLI
-        working-directory: Source/Ruri.RipperHook.CLI
-        shell: cmd
-        # Sibling exe project (not referenced by the GUI project), shares the GUI's
-        # output folder -- must be built explicitly or its .exe never gets produced.
-        # Same -p:PureRelease=true as the GUI build so both share the Ruri.GameHook
-        # strip + Release project-reference config (see Ruri.RipperHook.csproj).
         run: dotnet build -c Release -p:PureRelease=true
 
       - name: Upload Pure RipperHook artifact

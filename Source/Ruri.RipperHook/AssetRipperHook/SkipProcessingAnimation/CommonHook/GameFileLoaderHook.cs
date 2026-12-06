@@ -1,5 +1,4 @@
-﻿using AssetRipper.GUI.Web;
-using AssetRipper.Import.Logging;
+﻿using AssetRipper.Import.Logging;
 using AssetRipper.Processing.AnimationClips;
 using AssetRipper.SourceGenerated.Classes.ClassID_74;
 using System.IO;

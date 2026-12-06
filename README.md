@@ -34,7 +34,7 @@
 - **整个游戏一张依赖图**:cabmap 把安装当成一张 CAB 依赖图按需取用,大游戏按 bundle 粒度加载。
 - **Shader 链路**:metadata 补全、绑定信息组织、DXBC / DXIL / SPIR-V bytecode 反编译,以及朝 Unity shader 表示形态的转换。
 - **跨工具链统一**:FModel / UE 侧的数据不转 Unity 资产,以 `unreal.*` 数据集在内存里直接交给 Blender 插件。
-- **GUI / CLI 双入口**:同一份 Hook 实现,GUI 用于交互式调试,CLI 用于批处理、脚本化导出与列表查询。
+- **CLI 入口**:批处理、脚本化导出与列表查询。
 
 ---
 
@@ -44,7 +44,6 @@
 |---|---|
 | 编译 | `dotnet build -c Debug --nologo`(整个解决方案;两个读取器共用输出目录,单编内核会把共享包覆盖回较窄版本) |
 | 迭代时单编一个项目 | `dotnet build Source/Ruri.RipperHook/Ruri.RipperHook.csproj -c Debug --nologo`(交付前必须整编) |
-| GUI 入口 | `Ruri.RipperHook.GUI.exe` |
 | CLI 入口 | `Ruri.RipperHook.CLI.exe` |
 | 列出可用 Hook | `Ruri.RipperHook.CLI.exe --list-hooks` |
 | Headless 导出 | `Ruri.RipperHook.CLI.exe --hook <Id> --load <path> --export <dir>` |
@@ -88,10 +87,8 @@ public class MyHook : RipperHookCommon
 | `Source/Ruri.Hook` | AOP 框架本体:Attribute 定义、Hook 注册、方法重定向、反射工具 |
 | `Source/Ruri.RipperHook` | AssetRipper 主增强层与内核:读取、导出、网格拆分、prefab 处理、路径修复、statement、cabmap、数据集 |
 | `Source/Ruri.GameHook` | 每个游戏的黑盒(`Unity/`、`Unreal/`):游戏自己的表、名字、槽位、种子拼法都在这里,不进插件 |
-| `Source/Ruri.RipperHook.GUI` | 图形界面入口(AssetRipper 流程) |
 | `Source/Ruri.RipperHook.CLI` | 命令行入口,headless 导出与 Hook 列表查询 |
-| `Source/Ruri.FModelHook` | FModel / UE 侧增强,shader bytecode 导出与统一 metadata 整理;`FModelHook/BlenderBridge/` 是 UE 解码器模块,宿主(CLI `--module` / GUI 配置 `Modules` / Blender 首选项)按路径或构建写下的 `Modules/*.module` 声明加载它,UE 包在内存里直接以 `unreal.*` 数据集交给 Blender 插件。依赖方向:FModelHook → RipperHook,内核不引用 CUE4Parse |
-| `Source/Ruri.FModelHook.GUI` | FModel 流程的图形界面入口 |
+| `Source/Ruri.FModelHook` | FModel / UE 侧增强,shader bytecode 导出与统一 metadata 整理;`FModelHook/BlenderBridge/` 是 UE 解码器模块,宿主(CLI `--module` / Blender 首选项)按路径或构建写下的 `Modules/*.module` 声明加载它,UE 包在内存里直接以 `unreal.*` 数据集交给 Blender 插件。依赖方向:FModelHook → RipperHook,内核不引用 CUE4Parse |
 | `Source/Ruri.FModelHook.CLI` | FModel 流程的无头命令行入口,挂载游戏并导出 / 反编译 shader |
 | `Source/Ruri.ShaderDecompiler` | DXBC / DXIL / SPIR-V shader 反编译实现 |
 | `Source/Ruri.Tpk` | 把 TypeTree JSON 打包成 `RuriTypeTree.tpk`(Ruri.RipperHook 的内嵌资源);UE lane(`Unreal/`,与 Unity lane 隔离):`--unreal <usmap>` 把 UE 反射 schema 直出为自定义引擎 tpk |

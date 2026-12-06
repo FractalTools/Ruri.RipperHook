@@ -120,11 +120,9 @@
   <Project Path="Source/Ruri.Hook/Ruri.Hook.csproj" />
   <Project Path="Source/Ruri.RipperHook/Ruri.RipperHook.csproj" />
   <Project Path="Source/Ruri.RipperHook.CLI/Ruri.RipperHook.CLI.csproj" />
-  <Project Path="Source/Ruri.RipperHook.GUI/Ruri.RipperHook.GUI.csproj" />
   <Project Path="FModel/Snooper/Editor/Editor.csproj" />
   <Project Path="FModel/Snooper/Snooper/Snooper.csproj" />
   <Project Path="Source/Ruri.FModelHook.CLI/Ruri.FModelHook.CLI.csproj" />
-  <Project Path="Source/Ruri.FModelHook.GUI/Ruri.FModelHook.GUI.csproj" />
   <Project Path="Source/Ruri.FModelHook/Ruri.FModelHook.csproj" />
   <Project Path="Source/Ruri.ShaderDecompiler/Ruri.ShaderDecompiler.csproj" />
   <Project Path="Source/Ruri.UEShaderTpkDumper/Ruri.UEShaderTpkDumper.csproj" />
