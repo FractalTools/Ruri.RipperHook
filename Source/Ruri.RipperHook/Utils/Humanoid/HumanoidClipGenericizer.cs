@@ -2,6 +2,7 @@ using System.Numerics;
 using AssetRipper.SourceGenerated.Classes.ClassID_74;
 using AssetRipper.SourceGenerated.Enums;
 using AssetRipper.SourceGenerated.Extensions;
+using AssetRipper.SourceGenerated.Extensions.Enums.AnimationClip.Bones;
 using AssetRipper.SourceGenerated.Extensions.Enums.Keyframe.TangentMode;
 using AssetRipper.SourceGenerated.Subclasses.FloatCurve;
 using AssetRipper.SourceGenerated.Subclasses.Keyframe_Quaternionf;
@@ -22,6 +23,10 @@ public sealed class SolvedHumanoidPose
     public (string Path, Vector3[] Positions)? HipsPositions { get; init; }
 
     public (Vector3[] Positions, Quaternion[] Rotations)? Motion { get; init; }
+
+    public (Vector3[] Positions, Quaternion[] Rotations)? LeftFoot { get; init; }
+
+    public (Vector3[] Positions, Quaternion[] Rotations)? RightFoot { get; init; }
 }
 
 public static class HumanoidClipGenericizer
@@ -59,7 +64,7 @@ public static class HumanoidClipGenericizer
     public static SolvedHumanoidPose? Solve(AvatarMuscleReferential referential,
         List<(string Attribute, HermiteCurve Curve)> channels, float sampleRate,
         bool bakePositionXz, bool bakePositionY, bool bakeOrientation, RootReference? reference = null,
-        (float Start, float Stop)? loopBlend = null)
+        (float Start, float Stop)? loopBlend = null, bool footGoals = false)
     {
         if (channels.Count == 0 || !HasMuscleChannel(channels))
         {
@@ -102,6 +107,8 @@ public static class HumanoidClipGenericizer
         }
 
         RootChannelPlan root = referential.BindClip(channelIndex);
+        FootGoalPlan leftGoal = footGoals ? FootGoalPlan.Bind(channelIndex, "LeftFoot") : default;
+        FootGoalPlan rightGoal = footGoals ? FootGoalPlan.Bind(channelIndex, "RightFoot") : default;
         if (reference is not null && root.HasMotion)
         {
             return null;
@@ -121,6 +128,12 @@ public static class HumanoidClipGenericizer
         Quaternion[] motionRotations = new Quaternion[frameCount];
         bool hasMotion = false;
         bool hasHips = false;
+        Vector3[] leftPositions = new Vector3[frameCount];
+        Quaternion[] leftRotations = new Quaternion[frameCount];
+        Vector3[] rightPositions = new Vector3[frameCount];
+        Quaternion[] rightRotations = new Quaternion[frameCount];
+        bool hasLeft = false;
+        bool hasRight = false;
 
         for (int f = 0; f < frameCount; f++)
         {
@@ -145,7 +158,17 @@ public static class HumanoidClipGenericizer
                     bakePositionXz, bakePositionY, bakeOrientation, reference);
                 if (body is not null)
                 {
-                    (Vector3 position, Quaternion rotation, (Vector3 motionT, Quaternion motionQ)) = body.Value;
+                    (Vector3 position, Quaternion rotation, (Vector3 motionT, Quaternion motionQ), Vector3 rootPosition, Quaternion rootRotation) = body.Value;
+                    if (referential.FootGoal(BoneType.LeftFoot, frame, leftGoal, rootPosition, rootRotation) is { } left)
+                    {
+                        (leftPositions[f], leftRotations[f]) = left;
+                        hasLeft = true;
+                    }
+                    if (referential.FootGoal(BoneType.RightFoot, frame, rightGoal, rootPosition, rootRotation) is { } right)
+                    {
+                        (rightPositions[f], rightRotations[f]) = right;
+                        hasRight = true;
+                    }
                     hipsPositions[f] = position;
                     rotationBySlot[hips.Slot][f] = rotation;
                     motionPositions[f] = motionT;
@@ -187,6 +210,14 @@ public static class HumanoidClipGenericizer
         {
             AlignHemispheres(motionRotations);
         }
+        if (hasLeft)
+        {
+            AlignHemispheres(leftRotations);
+        }
+        if (hasRight)
+        {
+            AlignHemispheres(rightRotations);
+        }
 
         return new SolvedHumanoidPose
         {
@@ -195,6 +226,8 @@ public static class HumanoidClipGenericizer
             BoneRotations = boneRotations,
             HipsPositions = hipsOut,
             Motion = hasMotion ? (motionPositions, motionRotations) : null,
+            LeftFoot = hasLeft ? (leftPositions, leftRotations) : null,
+            RightFoot = hasRight ? (rightPositions, rightRotations) : null,
         };
     }
 
@@ -325,14 +358,15 @@ public static class HumanoidClipGenericizer
         }
     }
 
-    internal static List<(string, HermiteCurve)> CollectMuscleChannels(IAnimationClip clip)
+    internal static List<(string, HermiteCurve)> CollectMuscleChannels(IAnimationClip clip, bool footGoals = false)
     {
         List<(string, HermiteCurve)> channels = new();
         foreach (IFloatCurve floatCurve in clip.FloatCurves_C74)
         {
             string attribute = floatCurve.Attribute.String;
             if (!AvatarMuscleReferential.IsMuscleAttribute(attribute)
-                && !AvatarMuscleReferential.IsRootAttribute(attribute))
+                && !AvatarMuscleReferential.IsRootAttribute(attribute)
+                && !(footGoals && AvatarMuscleReferential.IsFootGoalAttribute(attribute)))
             {
                 continue;
             }

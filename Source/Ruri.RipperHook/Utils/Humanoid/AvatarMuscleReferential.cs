@@ -65,6 +65,13 @@ public sealed class AvatarMuscleReferential
         return head is "RootT" or "RootQ" or "MotionT" or "MotionQ";
     }
 
+    public static bool IsFootGoalAttribute(string attribute)
+    {
+        int dot = attribute.IndexOf('.');
+        ReadOnlySpan<char> head = dot < 0 ? attribute : attribute.AsSpan(0, dot);
+        return head is "LeftFootT" or "LeftFootQ" or "RightFootT" or "RightFootQ";
+    }
+
     public static bool IsGoalAttribute(string attribute)
     {
         int dot = attribute.IndexOf('.');
@@ -182,8 +189,8 @@ public sealed class AvatarMuscleReferential
         }
 
         MuscleBone bone = axes is not { } row
-            ? new MuscleBone(path, nodeIndex, slot, Quaternion.Identity, Quaternion.Identity, Vector3.One, Vector3.Zero, Vector3.Zero)
-            : new MuscleBone(path, nodeIndex, slot, row.PreQ, row.PostQ, row.Sgn, row.LimitMin, row.LimitMax);
+            ? new MuscleBone(path, nodeIndex, slot, Quaternion.Identity, Quaternion.Identity, Vector3.One, Vector3.Zero, Vector3.Zero, 0f)
+            : new MuscleBone(path, nodeIndex, slot, row.PreQ, row.PostQ, row.Sgn, row.LimitMin, row.LimitMax, row.Length);
         bones[slot] = bone;
         driven.Add(bone);
     }
@@ -265,7 +272,7 @@ public sealed class AvatarMuscleReferential
     /// the root unless its Bake Into Pose flag is set, then it stays at the clip's start; the Keep Original flags and the Level offset move the
     /// reference by a constant (position by the start less its own, so the start lands on the origin, plus Level in height; orientation by the
     /// start's yaw), and the orientation of the reference is the yaw of the root.</summary>
-    public (Vector3 Position, Quaternion Rotation, (Vector3 Position, Quaternion Rotation) Motion)? BodyTransform(
+    public BodyFrame? BodyTransform(
         ReadOnlySpan<float> frame, in RootChannelPlan root, ReadOnlySpan<Quaternion> bodyQuats,
         ReadOnlySpan<bool> driven, bool bakePositionXz = true, bool bakePositionY = true,
         bool bakeOrientation = true, RootReference? reference = null)
@@ -333,7 +340,7 @@ public sealed class AvatarMuscleReferential
         if (fk[(int)BoneType.LeftUpperArm] is null || fk[(int)BoneType.RightUpperArm] is null
             || fk[(int)BoneType.LeftUpperLeg] is null || fk[(int)BoneType.RightUpperLeg] is null)
         {
-            return (HipsLocalPosition(rootT), HipsLocalRotation(rootQ), motion);
+            return new BodyFrame(HipsLocalPosition(rootT), HipsLocalRotation(rootQ), motion, rootT, rootQ);
         }
 
         Quaternion qProvisional = ComputeOrientation(fk);
@@ -341,7 +348,21 @@ public sealed class AvatarMuscleReferential
 
         Quaternion rHips = Quaternion.Normalize(rootQ * _qRest * Quaternion.Inverse(qProvisional));
         Vector3 tHips = rootT - Vector3.Transform(massCenterProvisional, rHips);
-        return (HipsLocalPosition(tHips), HipsLocalRotation(rHips), motion);
+        return new BodyFrame(HipsLocalPosition(tHips), HipsLocalRotation(rHips), motion, rootT, rootQ);
+    }
+
+    /// <summary>The foot goal the clip stores, as the transform its ankle has in animator space: mecanim's AnimationStream::SolveIK takes the stored goal position (relative to the root, in human scale units) less the goal rotation applied to the foot bottom (the foot axes' length along x, HumanGetFootBottom), scales it by the human scale and carries it by the root; the ankle turns by the goal's frame undone by the foot axes' post rotation.</summary>
+    public (Vector3 Position, Quaternion Rotation)? FootGoal(BoneType foot, ReadOnlySpan<float> frame, in FootGoalPlan plan, Vector3 rootPosition, Quaternion rootRotation)
+    {
+        if (!plan.IsBound || _bones[(int)foot] is not { } bone)
+        {
+            return null;
+        }
+        Vector3 goalT = new(frame[plan.Tx], frame[plan.Ty], frame[plan.Tz]);
+        Quaternion goalQ = Quaternion.Normalize(new Quaternion(frame[plan.Qx], frame[plan.Qy], frame[plan.Qz], frame[plan.Qw]));
+        Vector3 ankle = goalT - Vector3.Transform(new Vector3(bone.Length, 0f, 0f), goalQ);
+        Quaternion frameQ = Quaternion.Normalize(rootRotation * goalQ);
+        return (Vector3.Transform(ankle * _humanScale, rootRotation) + rootPosition, Quaternion.Normalize(frameQ * Quaternion.Inverse(bone.PostQ)));
     }
 
     private static Quaternion YawOf(Quaternion rotation)

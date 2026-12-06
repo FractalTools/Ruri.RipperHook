@@ -12,6 +12,7 @@ public sealed class MuscleBone
     public Vector3 Sgn { get; }
     public Vector3 LimitMin { get; }
     public Vector3 LimitMax { get; }
+    public float Length { get; }
     public bool IsHips { get; internal set; }
 
     private readonly string?[] _dofMuscles = new string?[3];
@@ -19,7 +20,7 @@ public sealed class MuscleBone
     internal readonly int[] DofChannel = { -1, -1, -1 };
 
     internal MuscleBone(string path, int nodeIndex, int slot, Quaternion preQ, Quaternion postQ, Vector3 sgn,
-        Vector3 limitMin, Vector3 limitMax)
+        Vector3 limitMin, Vector3 limitMax, float length)
     {
         Path = path;
         NodeIndex = nodeIndex;
@@ -29,6 +30,7 @@ public sealed class MuscleBone
         Sgn = sgn;
         LimitMin = limitMin;
         LimitMax = limitMax;
+        Length = length;
     }
 
     internal void SetDofMuscle(int axis, string muscle) => _dofMuscles[axis] = muscle;

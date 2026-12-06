@@ -42,7 +42,7 @@ public sealed class AvatarRigInput
     public required (Vector3 T, Quaternion Q, Vector3 S) RootParent { get; init; }
 
     public readonly record struct AxesRow(
-        Quaternion PreQ, Quaternion PostQ, Vector3 Sgn, Vector3 LimitMin, Vector3 LimitMax);
+        Quaternion PreQ, Quaternion PostQ, Vector3 Sgn, Vector3 LimitMin, Vector3 LimitMax, float Length = 0f);
 
 
     public static AvatarRigInput FromAvatar(IAvatar avatar)
@@ -75,7 +75,8 @@ public sealed class AvatarRigInput
                 ToQuaternion(entry.PostQ),
                 GetSgn(entry),
                 GetLimit(entry, min: true),
-                GetLimit(entry, min: false));
+                GetLimit(entry, min: false),
+                entry.Length);
         }
 
         Dictionary<uint, string> tos = new(avatar.TOS.Count);
