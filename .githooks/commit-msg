@@ -1,0 +1,5 @@
+#!/bin/sh
+if grep -qiE '(co-authored-by|generated with|claude|anthropic)' "$1"; then
+  echo '[commit-msg] 提交说明不许带署名,拒绝提交' >&2
+  exit 1
+fi
