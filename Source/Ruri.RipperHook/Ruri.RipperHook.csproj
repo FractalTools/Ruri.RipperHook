@@ -28,6 +28,10 @@
 	<ItemGroup Condition="'$(PureRelease)' != 'true'">
 		<PackageReference Include="System.Reflection.MetadataLoadContext" Version="10.0.3" />
 		<Compile Include="..\Ruri.GameHook\Unity\**\*.cs" Link="Ruri.GameHook\Unity\%(RecursiveDir)%(Filename)%(Extension)" />
+		<!-- libktx with its bindings, which the AzureNihil engine exporter writes KTX2 with. The
+		     native library is laid beside the assembly, where every host finds it. -->
+		<PackageReference Include="Evergine.Bindings.KTX" Version="2026.6.15.8" ExcludeAssets="native" GeneratePathProperty="true" />
+		<None Include="$(PkgEvergine_Bindings_KTX)\runtimes\win-x64\native\ktx.dll" Link="ktx.dll" CopyToOutputDirectory="IfDifferent" />
 	</ItemGroup>
 
 	<ItemGroup>

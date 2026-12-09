@@ -349,11 +349,7 @@ internal static class HeadlessRunner
         foreach (string raw in loadPaths)
         {
             if (string.IsNullOrWhiteSpace(raw)) continue;
-            if (Directory.Exists(raw) && UnityProject.IsRoot(raw))
-            {
-                result.Add(raw);
-            }
-            else if (Directory.Exists(raw))
+            if (Directory.Exists(raw))
             {
                 if (PlayerOf(raw) is { } player)
                 {

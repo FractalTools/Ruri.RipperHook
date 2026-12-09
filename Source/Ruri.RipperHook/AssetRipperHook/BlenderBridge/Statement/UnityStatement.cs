@@ -2480,9 +2480,9 @@ public sealed class UnityStatement
     private void EncodeTextures()
     {
         long started = System.Diagnostics.Stopwatch.GetTimestamp();
-        bool direct = _options.Containers.Contains(TextureEncoding.DdsContainer, StringComparer.OrdinalIgnoreCase);
+        string? blocks = _options.Containers.FirstOrDefault(TextureEncoding.IsBlockContainer);
         ImageExportFormat[] accepted = _options.Containers
-            .Where(name => !name.Equals(TextureEncoding.DdsContainer, StringComparison.OrdinalIgnoreCase))
+            .Where(name => !TextureEncoding.IsBlockContainer(name))
             .Select(name => Enum.TryParse(name, ignoreCase: true, out ImageExportFormat format) ? format : ImageExportFormat.Png)
             .ToArray();
         StatementTexture?[] encoded = new StatementTexture?[_texturesToEncode.Count];
@@ -2504,7 +2504,7 @@ public sealed class UnityStatement
         {
             ITexture2D texture = _texturesToEncode[index];
             string key = _textureKeys[texture];
-            encoded[index] = (direct ? TextureEncoding.EncodeDds(texture, key) : null)
+            encoded[index] = (blocks is null ? null : TextureEncoding.EncodeBlocks(texture, blocks, key))
                 ?? (_plan.UnityAdapter?.EncodeTexture is { } encode
                     ? encode(texture, key, accepted)
                     : TextureEncoding.Encode(texture, key, accepted));

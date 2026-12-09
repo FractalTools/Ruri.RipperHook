@@ -40,7 +40,7 @@ internal static class ModRootSync
     };
 
     /// <summary>A file of a data class folder with one of these extensions is art all the same (a texture, a mesh or a sound the project kept in that folder) and goes to the art folder of its class.</summary>
-    private static readonly HashSet<string> ArtExtensions = new(StringComparer.OrdinalIgnoreCase) { ".dds", ".png", ".mesh", ".ogg" };
+    private static readonly HashSet<string> ArtExtensions = new(StringComparer.OrdinalIgnoreCase) { ".ktx2", ".png", ".mesh", ".ogg" };
 
     /// <summary>Paths of the mod, relative to its root, inside the exporter's folders that are not export products (the mod's content library) and so are never deleted.</summary>
     private static readonly string[] Preserved = ["Assets/Data/Gameplay/Resources/ModContent/"];

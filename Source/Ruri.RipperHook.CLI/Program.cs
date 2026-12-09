@@ -122,8 +122,7 @@ internal static class Program
         {
             config.EnabledHooks.Add(id);
         }
-        bool unityProject = opts.LoadPaths.Length > 0 && UnityProject.IsRoot(opts.LoadPaths[0]);
-        string gameRoot = opts.LoadPaths.Length == 0 || unityProject
+        string gameRoot = opts.LoadPaths.Length == 0
             ? string.Empty
             : InstallProbe.RootOf(opts.LoadPaths[0]) ?? opts.LoadPaths[0];
         if (gameRoot.Length > 0 && !opts.Hooks.Any(static id => HookCatalog.DecoderById(id) is not null))

@@ -73,13 +73,20 @@ public static class TextureEncoding
         value >= 0 && value < names.Length ? names[value] : throw new InvalidDataException(
             $"texture sampler value {value} is none of {string.Join('/', names)}");
 
-    /// <summary>The container name a requester lists to take block-compressed textures as DDS files (<see cref="TextureDds"/>).</summary>
-    public const string DdsContainer = "dds";
+    public delegate bool BlockWriter(ITexture2D texture, out byte[] file);
 
-    /// <summary>The texture as a DDS file where <see cref="TextureDds"/> answers it, else null.</summary>
-    public static StatementTexture? EncodeDds(ITexture2D texture, string key)
+    /// <summary>The container names a requester lists to take block-compressed textures as they are stored, each with the writer
+    /// that answers it. A writer an engine's exporter owns is registered by it.</summary>
+    private static readonly Dictionary<string, BlockWriter> BlockContainers = new(StringComparer.OrdinalIgnoreCase) { ["dds"] = TextureDds.TryEncode };
+
+    public static void RegisterBlockContainer(string name, BlockWriter write) => BlockContainers.Add(name, write);
+
+    public static bool IsBlockContainer(string name) => BlockContainers.ContainsKey(name);
+
+    /// <summary>The texture in the block container <paramref name="name"/> where its writer answers it, else null.</summary>
+    public static StatementTexture? EncodeBlocks(ITexture2D texture, string name, string key)
     {
-        if (!TextureDds.TryEncode(texture, out byte[] file))
+        if (!BlockContainers[name](texture, out byte[] file))
         {
             return null;
         }
@@ -88,7 +95,7 @@ public static class TextureEncoding
             Key = key,
             Name = texture.Name.String,
             Srgb = DeclaresSrgb(texture),
-            Container = DdsContainer,
+            Container = name.ToLowerInvariant(),
             Format = texture.Format_C28E.ToString(),
             Image = file,
             Sampling = Sampling(texture),
