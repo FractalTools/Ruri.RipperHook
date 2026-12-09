@@ -19,7 +19,7 @@ namespace Ruri.Hook.Attributes
         /// <summary>The features this one needs active: a host enabling it gets them with it, transitively (<see cref="Core.HookCatalog.Closure"/>).</summary>
         public string[] Requires { get; set; } = Array.Empty<string>();
 
-        /// <summary>The only decoder this feature runs under; with any other, or none, it is refused.</summary>
-        public string Decoder { get; set; } = string.Empty;
+        /// <summary>The only product whose decoders this feature runs under; with any other, or none, it is refused.</summary>
+        public string Product { get; set; } = string.Empty;
     }
 }

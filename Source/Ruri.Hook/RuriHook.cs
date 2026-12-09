@@ -92,12 +92,13 @@ namespace Ruri.Hook
 
                 foreach (string hookId in features.ToArray())
                 {
-                    string only = HookCatalog.FeatureByName(hookId)!.Decoder;
-                    if (only.Length > 0 && !string.Equals(only, decoder, StringComparison.OrdinalIgnoreCase))
+                    string only = HookCatalog.FeatureByName(hookId)!.Product;
+                    string? selected = decoder is null ? null : HookCatalog.DecoderById(decoder)!.Product;
+                    if (only.Length > 0 && !string.Equals(only, selected, StringComparison.OrdinalIgnoreCase))
                     {
                         features.Remove(hookId);
                         config.EnabledHooks.Remove(hookId);
-                        Console.WriteLine($"[RuriHook] Refusing feature '{hookId}': it runs only under decoder '{only}', and '{decoder ?? "none"}' is selected.");
+                        Console.WriteLine($"[RuriHook] Refusing feature '{hookId}': it runs only under a '{only}' decoder, and '{decoder ?? "none"}' is selected.");
                     }
                 }
                 features.Sort(StringComparer.OrdinalIgnoreCase);
