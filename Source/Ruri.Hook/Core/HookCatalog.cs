@@ -46,6 +46,7 @@ public sealed class FeatureHook
         Type = type;
         Name = attribute.Name;
         Requires = attribute.Requires;
+        Decoder = attribute.Decoder;
     }
 
     public Type Type { get; }
@@ -53,6 +54,8 @@ public sealed class FeatureHook
     public string Name { get; }
 
     public IReadOnlyList<string> Requires { get; }
+
+    public string Decoder { get; }
 
     public override string ToString() => Name;
 }

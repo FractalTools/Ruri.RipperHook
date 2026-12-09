@@ -90,6 +90,16 @@ namespace Ruri.Hook
                     Console.WriteLine($"[RuriHook] Dropping unknown hook '{hookId}' from config: no matching hook implementation was found.");
                 }
 
+                foreach (string hookId in features.ToArray())
+                {
+                    string only = HookCatalog.FeatureByName(hookId)!.Decoder;
+                    if (only.Length > 0 && !string.Equals(only, decoder, StringComparison.OrdinalIgnoreCase))
+                    {
+                        features.Remove(hookId);
+                        config.EnabledHooks.Remove(hookId);
+                        Console.WriteLine($"[RuriHook] Refusing feature '{hookId}': it runs only under decoder '{only}', and '{decoder ?? "none"}' is selected.");
+                    }
+                }
                 features.Sort(StringComparer.OrdinalIgnoreCase);
                 List<string> desired = new(features);
                 if (decoder is not null)
