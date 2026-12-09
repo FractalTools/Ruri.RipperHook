@@ -148,6 +148,11 @@ internal static class Program
         Dictionary<string, string> sourceOptions = ParseSourceOptions(opts.SourceOptions);
         BlenderBridge.Data.Session.SetOptions(sourceOptions);
         Bootstrap.ApplyHooks(config);
+        string[] failed = opts.Hooks.Except(Ruri.Hook.RuriHook.AppliedHookIds, StringComparer.OrdinalIgnoreCase).ToArray();
+        if (failed.Length > 0)
+        {
+            throw new InvalidOperationException($"[Ruri.CLI] refused: hook(s) {string.Join(", ", failed)} did not enable.");
+        }
         BlenderBridge.Data.Session.Open(gameRoot, config.EnabledHooks);
     }
 
