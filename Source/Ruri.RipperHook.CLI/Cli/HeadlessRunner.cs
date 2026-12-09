@@ -11,6 +11,7 @@ using AssetRipper.Processing;
 using AssetRipper.SourceGenerated;
 using Newtonsoft.Json;
 using Ruri.RipperHook.AR;
+using Ruri.RipperHook.BlenderBridge.Data;
 using Ruri.RipperHook.CabMapping;
 using Ruri.RipperHook.HookUtils.GameBundleHook;
 
@@ -156,6 +157,11 @@ internal static class HeadlessRunner
                 EmitJson(SummaryStatus.Error, options, 0, new(), 0, [], null, $"Cannot load CABMap '{cabMapPath}': {ex.GetType().Name}: {ex.Message}");
                 return 1;
             }
+        }
+
+        if (options.CabMapPath is { Length: > 0 } && !options.NoScripts)
+        {
+            paths = [.. paths, .. ClosureReader.ManagedDirectoriesOf(paths)];
         }
 
         if (paths.Length == 0)

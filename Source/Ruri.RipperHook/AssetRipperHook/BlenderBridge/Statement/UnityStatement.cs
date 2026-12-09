@@ -85,14 +85,6 @@ public sealed class UnityStatement
 
     /// <summary>Load the plan's closure the way an import loads it: gated to the closure,
     /// scripts at level zero, static batching separated, then processed.</summary>
-    private static string[] ManagedDirectories(CabClosure closure) => closure.Files
-        .Select(path => Path.GetDirectoryName(path))
-        .Where(directory => directory is not null)
-        .Select(directory => Path.Combine(directory!, "Managed"))
-        .Where(Directory.Exists)
-        .Distinct(StringComparer.OrdinalIgnoreCase)
-        .ToArray();
-
     public static GameData LoadClosure(CabTable map, IEnumerable<string> cabs, bool scriptedDependenciesOnly = false,
         bool scripts = false)
         => LoadClosure(map, cabs, scriptedDependenciesOnly, scripts, null);
@@ -111,7 +103,7 @@ public sealed class UnityStatement
         ExportHandler handler = new(settings);
         GameData gameData = closure.Files.Length == 0
             ? handler.Load([], AssetRipper.IO.Files.LocalFileSystem.Instance)
-            : ClosureReader.Load(closure, handler, scripts ? ManagedDirectories(closure) : null);
+            : ClosureReader.Load(closure, handler, scripts ? ClosureReader.ManagedDirectoriesOf(closure.Files) : null);
         if (gameData.GameBundle.HasAnyAssetCollections())
         {
             handler.Process(gameData);

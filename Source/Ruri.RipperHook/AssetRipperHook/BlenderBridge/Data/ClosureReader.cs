@@ -52,6 +52,16 @@ public static class ClosureReader
         }
     }
 
+    /// <summary>The player's script assemblies beside the files a load reads. A scripted object takes its layout from
+    /// them when its archive carries no type tree, so a load of the files alone leaves every MonoBehaviour unparsed.</summary>
+    public static string[] ManagedDirectoriesOf(IEnumerable<string> files) => files
+        .Select(path => Path.GetDirectoryName(path))
+        .Where(directory => directory is not null)
+        .Select(directory => Path.Combine(directory!, "Managed"))
+        .Where(Directory.Exists)
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .ToArray();
+
     /// <summary>What a reader of a closure asks for: the assets, under the settings a read needs
     /// and nothing an export would. Null when the seeds are in no loaded map -- a caller that has
     /// nothing to say about an empty selection says nothing.</summary>
