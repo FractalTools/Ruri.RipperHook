@@ -44,6 +44,10 @@ internal static class Program
     {
         AssetRipper.Import.Logging.Logger.Add(new StderrLogger { MinLevel = opts.LogLevel });
         Bootstrap.LoadDeclaredModules();
+        if (opts.ModRootPath is { Length: > 0 } authored)
+        {
+            opts = opts with { SourceOptions = [.. opts.SourceOptions, "azurenihil.roots=" + ModRootSync.AuthoredReferences(authored)] };
+        }
         if (opts.ListHooks)
         {
             ApplyHooks(opts);

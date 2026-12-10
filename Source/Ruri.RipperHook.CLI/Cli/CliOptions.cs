@@ -131,7 +131,7 @@ internal sealed class CliOptionsBinder : BinderBase<CliOptions>
             AllowMultipleArgumentsPerToken = true,
         };
         Export = new Option<string?>("--export", "Export directory.");
-        ModRoot = new Option<string?>("--mod-root", "Mod root to export into: the export is staged on the mod root's volume, mirrored into the mod's exporter-owned folders (art classes into Assets/Arts/<Class>, the rest into Assets/Data/Gameplay/<Class>; files the export no longer has are deleted) and the staging folder is removed. Replaces --export.");
+        ModRoot = new Option<string?>("--mod-root", "Mod root to export into: the export is staged on the mod root's volume, mirrored into the mod's exporter-owned folders (art classes into Assets/Arts/<Class>, the rest into Assets/Data/Gameplay/<Class>; both folders are cleared and rewritten on every export) and the staging folder is removed. Replaces --export.");
         ListHooks = new Option<bool>("--list-hooks", "List every available hook id and exit (code 3).");
         Types = new Option<string[]>("--types", "Filter to these ClassID names (repeatable; e.g. Shader Texture2D).")
         {

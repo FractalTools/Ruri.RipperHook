@@ -3,6 +3,8 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 
+using System.Text.RegularExpressions;
+
 namespace Ruri.RipperHook.CLI;
 
 /// <summary>
@@ -45,6 +47,31 @@ internal static class ModRootSync
     /// <summary>Paths of the mod, relative to its root, inside the exporter's folders that are not export products (the mod's content library) and so are never deleted.</summary>
     private static readonly string[] Preserved = ["Assets/Data/Gameplay/Resources/ModContent/"];
 
+    private static readonly Regex GuidToken = new("(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])", RegexOptions.CultureInvariant);
+
+    public static string AuthoredReferences(string modRoot)
+    {
+        string root = Path.GetFullPath(modRoot);
+        string assets = Path.Combine(root, "Assets");
+        HashSet<string> guids = new(StringComparer.Ordinal);
+        foreach (string file in Directory.Exists(assets) ? Directory.EnumerateFiles(assets, "*", SearchOption.AllDirectories) : [])
+        {
+            string relative = Path.GetRelativePath(root, file).Replace('\\', '/');
+            if (Owned(relative))
+            {
+                continue;
+            }
+            foreach (Match match in GuidToken.Matches(File.ReadAllText(file)))
+            {
+                guids.Add(match.Value);
+            }
+        }
+        return string.Join(';', guids);
+    }
+
+    private static bool Owned(string relative) => (relative.StartsWith(ArtsFolder + "/", StringComparison.OrdinalIgnoreCase) || relative.StartsWith(DataFolder + "/", StringComparison.OrdinalIgnoreCase))
+        && !Preserved.Any(prefix => relative.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+
     /// <summary>The staging folder of one export: next to nothing else, on the volume of the mod root.</summary>
     public static string StagingFor(string modRoot)
     {
@@ -80,15 +107,6 @@ internal static class ModRootSync
         }
 
         Dictionary<string, string> plan = new(StringComparer.OrdinalIgnoreCase);
-        HashSet<string> owned = new(StringComparer.OrdinalIgnoreCase);
-        foreach ((string name, string folder) in Classes)
-        {
-            owned.Add(Relative(folder, name));
-            if (folder == DataFolder)
-            {
-                owned.Add(Relative(ArtsFolder, name));
-            }
-        }
         foreach (string classFolder in Directory.GetDirectories(assets))
         {
             string name = Path.GetFileName(classFolder);
@@ -101,7 +119,7 @@ internal static class ModRootSync
         }
 
         int deleted = 0;
-        foreach (string target in owned)
+        foreach (string target in (string[])[ArtsFolder, DataFolder])
         {
             string directory = Path.Combine(root, target.Replace('/', Path.DirectorySeparatorChar));
             if (!Directory.Exists(directory))
@@ -110,8 +128,7 @@ internal static class ModRootSync
             }
             foreach (string file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).ToList())
             {
-                string relative = Path.GetRelativePath(root, file).Replace('\\', '/');
-                if (!plan.ContainsKey(relative) && !Preserved.Any(prefix => relative.StartsWith(prefix, StringComparison.OrdinalIgnoreCase)))
+                if (Owned(Path.GetRelativePath(root, file).Replace('\\', '/')))
                 {
                     File.Delete(file);
                     deleted++;
@@ -120,19 +137,11 @@ internal static class ModRootSync
             RemoveEmpty(directory);
         }
 
-        int written = 0;
-        int same = 0;
         foreach ((string relative, string source) in plan)
         {
             string destination = Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar));
-            if (File.Exists(destination) && SameContent(source, destination))
-            {
-                same++;
-                continue;
-            }
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             File.Move(source, destination, true);
-            written++;
         }
         string aside = Path.Combine(Path.GetTempPath(), AsideFolder);
         Directory.CreateDirectory(aside);
@@ -140,7 +149,7 @@ internal static class ModRootSync
         {
             File.Move(file, Path.Combine(aside, Path.GetFileName(file)), true);
         }
-        return $"[ModRoot] {root}: {written} files written, {same} unchanged, {deleted} deleted; files of the export outside Assets (reports) are in {aside}";
+        return $"[ModRoot] {root}: {deleted} files cleared, {plan.Count} written; files of the export outside Assets (reports) are in {aside}";
     }
 
     private static string Relative(string folder, string name) => folder + "/" + name;
@@ -149,33 +158,6 @@ internal static class ModRootSync
     {
         string name = inside.EndsWith(MetaSuffix, StringComparison.Ordinal) ? inside[..^MetaSuffix.Length] : inside;
         return ArtExtensions.Contains(Path.GetExtension(name));
-    }
-
-    private static bool SameContent(string left, string right)
-    {
-        FileInfo first = new(left);
-        FileInfo second = new(right);
-        if (first.Length != second.Length)
-        {
-            return false;
-        }
-        using FileStream a = first.OpenRead();
-        using FileStream b = second.OpenRead();
-        byte[] x = new byte[1 << 20];
-        byte[] y = new byte[1 << 20];
-        while (true)
-        {
-            int read = a.Read(x, 0, x.Length);
-            if (read == 0)
-            {
-                return true;
-            }
-            b.ReadExactly(y, 0, read);
-            if (!x.AsSpan(0, read).SequenceEqual(y.AsSpan(0, read)))
-            {
-                return false;
-            }
-        }
     }
 
     private static void RemoveEmpty(string directory)
