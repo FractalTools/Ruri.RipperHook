@@ -46,7 +46,7 @@ internal static class Program
         Bootstrap.LoadDeclaredModules();
         if (opts.ModRootPath is { Length: > 0 } authored)
         {
-            opts = opts with { SourceOptions = [.. opts.SourceOptions, "azurenihil.roots=" + ModRootSync.AuthoredReferences(authored)] };
+            opts = opts with { SourceOptions = [.. opts.SourceOptions, "azurenihil.roots=" + string.Join('|', opts.AuthoredRootPaths.Select(static root => ModRootSync.AuthoredReferences(root, false)).Prepend(ModRootSync.AuthoredReferences(authored, true)).Where(static references => references.Length > 0))] };
         }
         if (opts.ListHooks)
         {

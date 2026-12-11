@@ -32,24 +32,26 @@ internal static class ModRootSync
 
     private static readonly Regex GuidToken = new("(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])", RegexOptions.CultureInvariant);
 
-    public static string AuthoredReferences(string modRoot)
+    /// <summary>The guids each authored file of the mod names, joined by ';' within a file and by '|' between files, so the export reaches them and pairs what one file names together.</summary>
+    public static string AuthoredReferences(string modRoot, bool written)
     {
         string root = Path.GetFullPath(modRoot);
         string assets = Path.Combine(root, "Assets");
-        HashSet<string> guids = new(StringComparer.Ordinal);
+        List<string> files = [];
         foreach (string file in Directory.Exists(assets) ? Directory.EnumerateFiles(assets, "*", SearchOption.AllDirectories) : [])
         {
             string relative = Path.GetRelativePath(root, file).Replace('\\', '/');
-            if (Owned(relative))
+            if (written && Owned(relative))
             {
                 continue;
             }
-            foreach (Match match in GuidToken.Matches(File.ReadAllText(file)))
+            string[] guids = [.. GuidToken.Matches(File.ReadAllText(file)).Select(match => match.Value).Distinct(StringComparer.Ordinal)];
+            if (guids.Length > 0)
             {
-                guids.Add(match.Value);
+                files.Add(string.Join(';', guids));
             }
         }
-        return string.Join(';', guids);
+        return string.Join('|', files);
     }
 
     private static bool Owned(string relative) => (relative.StartsWith(ArtsFolder + "/", StringComparison.OrdinalIgnoreCase) || relative.StartsWith(DataFolder + "/", StringComparison.OrdinalIgnoreCase))

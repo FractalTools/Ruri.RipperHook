@@ -15,6 +15,8 @@ internal sealed record CliOptions
 
     /// <summary>The mod root the export is written into; the export itself is staged and mirrored into the mod root's folders (ModRootSync).</summary>
     public string? ModRootPath { get; init; }
+    /// <summary>Further mod roots whose authored data the export reaches and pairs, beside the mod root it writes into.</summary>
+    public string[] AuthoredRootPaths { get; init; } = [];
     public bool ListHooks { get; init; }
     public string[] Types { get; init; } = [];
     public Regex[] Names { get; init; } = [];
@@ -74,6 +76,7 @@ internal sealed class CliOptionsBinder : BinderBase<CliOptions>
     public Option<string[]> Load { get; }
     public Option<string?> Export { get; }
     public Option<string?> ModRoot { get; }
+    public Option<string[]> AuthoredRoot { get; }
     public Option<bool> ListHooks { get; }
     public Option<string[]> Types { get; }
     public Option<Regex[]> Names { get; }
@@ -132,6 +135,10 @@ internal sealed class CliOptionsBinder : BinderBase<CliOptions>
         };
         Export = new Option<string?>("--export", "Export directory.");
         ModRoot = new Option<string?>("--mod-root", "Mod root to export into: the export is staged on the mod root's volume, mirrored into the mod's exporter-owned folders (art classes into Assets/Arts/<Class>, the rest into Assets/Data/Gameplay/<Class>; both folders are cleared and rewritten on every export) and the staging folder is removed. Replaces --export.");
+        AuthoredRoot = new Option<string[]>("--authored-root", "With --mod-root, another applied mod root whose authored data names exported objects (repeatable): its references are reached and paired like the mod root's own.")
+        {
+            AllowMultipleArgumentsPerToken = true,
+        };
         ListHooks = new Option<bool>("--list-hooks", "List every available hook id and exit (code 3).");
         Types = new Option<string[]>("--types", "Filter to these ClassID names (repeatable; e.g. Shader Texture2D).")
         {
@@ -244,6 +251,7 @@ internal sealed class CliOptionsBinder : BinderBase<CliOptions>
             Load,
             Export,
             ModRoot,
+            AuthoredRoot,
             ListHooks,
             Types,
             Names,
@@ -286,6 +294,7 @@ internal sealed class CliOptionsBinder : BinderBase<CliOptions>
             LoadPaths = pr.GetValueForOption(Load) ?? [],
             ExportPath = pr.GetValueForOption(Export),
             ModRootPath = pr.GetValueForOption(ModRoot),
+            AuthoredRootPaths = pr.GetValueForOption(AuthoredRoot) ?? [],
             ListHooks = pr.GetValueForOption(ListHooks),
             Types = pr.GetValueForOption(Types) ?? [],
             Names = pr.GetValueForOption(Names) ?? [],
