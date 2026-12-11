@@ -21,28 +21,11 @@ internal static class ModRootSync
     private const string MetaSuffix = ".meta";
     private const string AsideFolder = "RipperHookModRoot";
 
-    /// <summary>The folder of the mod each class folder of the export belongs to. A class folder this table does not name refuses the sync, so a new class has to be placed on purpose.</summary>
-    private static readonly Dictionary<string, string> Classes = new(StringComparer.Ordinal)
-    {
-        ["Mesh"] = ArtsFolder,
-        ["Texture2D"] = ArtsFolder,
-        ["AudioClip"] = ArtsFolder,
-        ["AnimationClip"] = DataFolder,
-        ["AnimatorController"] = DataFolder,
-        ["AudioMixerController"] = DataFolder,
-        ["Avatar"] = DataFolder,
-        ["GameObject"] = DataFolder,
-        ["GraphicsSettings"] = DataFolder,
-        ["LibertyProject"] = DataFolder,
-        ["Material"] = DataFolder,
-        ["MonoBehaviour"] = DataFolder,
-        ["Resources"] = DataFolder,
-        ["Skeleton"] = DataFolder,
-        ["Sprite"] = DataFolder,
-    };
+    /// <summary>Class folders of the export that hold art whatever their files are named; every other top folder (a data class, or the first segment of a container path the assets are addressed by) goes to the data folder unless the file itself is art.</summary>
+    private static readonly HashSet<string> ArtClasses = new(StringComparer.Ordinal) { "Mesh", "Texture2D", "AudioClip" };
 
-    /// <summary>A file of a data class folder with one of these extensions is art all the same (a texture, a mesh or a sound the project kept in that folder) and goes to the art folder of its class.</summary>
-    private static readonly HashSet<string> ArtExtensions = new(StringComparer.OrdinalIgnoreCase) { ".ktx2", ".png", ".mesh", ".ogg" };
+    /// <summary>A file outside the art class folders with one of these extensions is art all the same (a texture, a mesh or a sound the project kept in that folder) and goes to the art folder of its class.</summary>
+    private static readonly HashSet<string> ArtExtensions = new(StringComparer.OrdinalIgnoreCase) { ".ktx2", ".png", ".tga", ".mesh", ".ogg" };
 
     /// <summary>Paths of the mod, relative to its root, inside the exporter's folders that are not export products (the mod's content library) and so are never deleted.</summary>
     private static readonly string[] Preserved = ["Assets/Data/Gameplay/Resources/ModContent/"];
@@ -100,12 +83,6 @@ internal static class ModRootSync
             throw new InvalidDataException($"The export holds no Assets folder: {assets}");
         }
         string root = Path.GetFullPath(modRoot);
-        List<string> unmapped = Directory.GetDirectories(assets).Select(Path.GetFileName).Where(name => !Classes.ContainsKey(name!)).ToList()!;
-        if (unmapped.Count > 0)
-        {
-            throw new InvalidDataException($"The export has class folders no mod folder is named for: {string.Join(", ", unmapped)}. Add them to ModRootSync.Classes.");
-        }
-
         Dictionary<string, string> plan = new(StringComparer.OrdinalIgnoreCase);
         foreach (string classFolder in Directory.GetDirectories(assets))
         {
@@ -113,7 +90,7 @@ internal static class ModRootSync
             foreach (string file in Directory.EnumerateFiles(classFolder, "*", SearchOption.AllDirectories))
             {
                 string inside = Path.GetRelativePath(classFolder, file).Replace('\\', '/');
-                string folder = Classes[name] == ArtsFolder || IsArt(inside) ? ArtsFolder : DataFolder;
+                string folder = ArtClasses.Contains(name) || IsArt(inside) ? ArtsFolder : DataFolder;
                 plan[Relative(folder, name) + "/" + inside] = file;
             }
         }
