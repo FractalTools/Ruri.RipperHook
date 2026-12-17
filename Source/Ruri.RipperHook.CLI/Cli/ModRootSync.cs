@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Text.Json.Nodes;
 
 using System.Text.RegularExpressions;
 
@@ -44,7 +45,9 @@ internal static class ModRootSync
             {
                 continue;
             }
-            string[] guids = [.. GuidToken.Matches(File.ReadAllText(file)).Select(match => match.Value).Distinct(StringComparer.Ordinal)];
+            string text = File.ReadAllText(file);
+            string? own = file.EndsWith(MetaSuffix, StringComparison.Ordinal) ? JsonNode.Parse(text)?["guid"]?.GetValue<string>() : null;
+            string[] guids = [.. GuidToken.Matches(text).Select(match => match.Value).Where(guid => guid != own).Distinct(StringComparer.Ordinal)];
             if (guids.Length > 0)
             {
                 files.Add(string.Join(';', guids));

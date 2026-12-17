@@ -8,6 +8,7 @@ using AssetRipper.Import.Configuration;
 using AssetRipper.Import.Logging;
 using AssetRipper.IO.Files;
 using AssetRipper.Processing;
+using AssetRipper.Processing.Configuration;
 using AssetRipper.SourceGenerated;
 using Newtonsoft.Json;
 using Ruri.RipperHook.AR;
@@ -189,6 +190,10 @@ internal static class HeadlessRunner
         {
             var settings = new FullConfiguration();
             settings.ExportSettings.ShaderExportMode = ShaderExportMode.Decompile;
+            if (options.ModRootPath is { Length: > 0 })
+            {
+                settings.ProcessingSettings.BundledAssetsExportMode = BundledAssetsExportMode.GroupByAssetType;
+            }
             if (options.NoScripts)
             {
                 settings.ImportSettings.ScriptContentLevel = ScriptContentLevel.Level0;
