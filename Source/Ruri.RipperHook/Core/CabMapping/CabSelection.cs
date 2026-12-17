@@ -34,6 +34,9 @@ public sealed class CabSelection
 
     public string[] SeedCabNames { get; init; } = [];
 
+    /// <summary>The archives a selection needs beside its own dependencies.</summary>
+    public Func<CabTable, IEnumerable<string>>? Companions { get; init; }
+
     /// <summary>
     /// Whether a selection whose whole closure is scripted data -- rows exporting nothing but
     /// MonoBehaviour and MonoScript -- widens to the rows that depend on it, one hop at a time,
@@ -111,6 +114,16 @@ public sealed class CabSelection
             if (table.TryGetId(cab, out int id))
             {
                 seeds.Add(id);
+            }
+        }
+        if (Companions is { } companions)
+        {
+            foreach (string cab in companions(table))
+            {
+                if (table.TryGetId(cab, out int id))
+                {
+                    seeds.Add(id);
+                }
             }
         }
         if (ReachThroughDependents)

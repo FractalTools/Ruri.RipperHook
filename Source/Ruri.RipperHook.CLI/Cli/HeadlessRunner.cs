@@ -143,6 +143,7 @@ internal static class HeadlessRunner
                             .Select(static s => Path.GetFullPath(s)).ToArray()
                         : [],
                     SeedCabNames = mapSelects ? [] : CabMap.ResolveCabsForFiles(table, paths),
+                    Companions = options.ModRootPath is { Length: > 0 } ? RuntimeControllerBindings.Archives : null,
                 };
                 CabClosure closure = selection.Resolve(table);
                 loadFilterFileNames = closure.LoadFilterFileNames;
