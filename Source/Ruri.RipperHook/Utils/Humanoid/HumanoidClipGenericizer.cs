@@ -111,10 +111,6 @@ public static class HumanoidClipGenericizer
         {
             goalPlans[g] = GoalPlan.Bind(channelIndex, AvatarMuscleReferential.GoalBones[g].ToString());
         }
-        if (reference is not null && root.HasMotion)
-        {
-            return null;
-        }
 
         int slotCount = AvatarMuscleReferential.SlotCount;
         Quaternion[] quats = new Quaternion[slotCount];
