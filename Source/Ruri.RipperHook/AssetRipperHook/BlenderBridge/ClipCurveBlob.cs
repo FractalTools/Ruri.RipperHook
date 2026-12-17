@@ -48,7 +48,8 @@ public static class ClipCurveBlob
         string name, float sampleRate, float startTime, float stopTime,
         bool bakePositionXZ, bool bakePositionY, bool bakeOrientation,
         List<CurveIndexEntry> curves, bool loopTime = false,
-        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<ClipEvent>? events = null);
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] List<ClipEvent>? events = null,
+        [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string[]? targets = null);
 
     private sealed record SolvedClipIndex(
         string name, float sampleRate, float startTime, float stopTime,

@@ -88,7 +88,8 @@ public static class ClipStatement
             cursor += channel.Data.Length;
         }
         ClipCurveBlob.ClipIndex meta = new(source.name, source.sampleRate, source.startTime, source.stopTime,
-            source.bakePositionXZ, source.bakePositionY, source.bakeOrientation, index, source.loopTime, source.events);
+            source.bakePositionXZ, source.bakePositionY, source.bakeOrientation, index, source.loopTime, source.events,
+            AvatarMuscleReferential.GoalJoints.Where(joint => channels.Any(channel => channel.Path == joint)).ToArray() is { Length: > 0 } targets ? targets : null);
         return (JsonSerializer.Serialize(meta), MemoryMarshal.AsBytes<float>(payload).ToArray());
     }
 
