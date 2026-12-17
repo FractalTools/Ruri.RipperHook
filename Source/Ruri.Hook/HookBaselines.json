@@ -25,6 +25,7 @@
     "AssetRipper.Import.Structure.Assembly.TypeTrees.TypeTreeNodeStruct::TryMakeFromTpk(ClassIDType,UnityVersion,TypeTreeNodeStruct\u0026,TypeTreeNodeStruct\u0026)": "3268150ab7ee2126",
     "AssetRipper.Import.Structure.Platforms.PlatformGameStructure::CollectAssetBundles(String)": "ab2ccbf6252229f4",
     "AssetRipper.Import.Structure.Platforms.PlatformGameStructure::CollectStreamingAssets()": "b65bca0ab115c207",
+    "AssetRipper.Processing.AnimationClips.AnimationClipConverter::AddAnimatorMuscleCurve(IGenericBinding,Single,Single,Single,Single)": "0c3a97de1d25c37c",
     "AssetRipper.Processing.AnimationClips.AnimationClipConverter::Process(IAnimationClip,PathChecksumCache)": "19031ce949ee0a9e",
     "AssetRipper.Processing.AnimationClips.CustomCurveResolver::ToAttributeName(BindingCustomType,UInt32,String)": "3d109dbbf7000b80",
     "AssetRipper.Processing.Scenes.OriginalPathProcessor::Process(GameData)": "03ad5cbbe8e5c6c1",
