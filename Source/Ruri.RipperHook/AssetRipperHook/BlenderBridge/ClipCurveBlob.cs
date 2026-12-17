@@ -354,7 +354,7 @@ public static class ClipCurveBlob
         };
     }
 
-    /// <summary>The binder of the target engine a host registered; none states no component and member for any curve.</summary>
+    /// <summary>The binder of the target engine the build registered when it loaded; none states no component and member for any curve.</summary>
     internal static IClipCurveBinder? Binder { get; set; }
 
     private static (string? Component, string[]? Members) KindBinding(string kind) => Binder?.OfKind(kind) ?? (null, null);
