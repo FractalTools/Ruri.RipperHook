@@ -30,6 +30,8 @@
 		     builder the runtime registers the mounted schema through, so the packed file and the
 		     live lineage can never disagree. -->
 		<Compile Include="..\Ruri.FModelHook\FModelHook\BlenderBridge\TypeTree\UsmapTypeTreeBuilder.cs" Link="Unreal\UsmapTypeTreeBuilder.cs" />
+		<!-- The IL2CPP lane writes the very type tree model the method dump reads back. -->
+		<Compile Include="..\Ruri.GameHook\Unity\Il2CppMethodDump\Il2CppTypeTree.cs" Link="Contract\Il2CppTypeTree.cs" />
 	</ItemGroup>
 
 	<ItemGroup>

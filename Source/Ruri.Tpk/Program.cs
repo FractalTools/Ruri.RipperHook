@@ -6,7 +6,7 @@ namespace Ruri.Tpk;
 
 internal static class Program
 {
-    private const string DefaultDumpRoot = @"D:\Ruri\Git\FractalTools\TypeTree";
+    public const string DefaultDumpRoot = @"D:\Ruri\Git\FractalTools\TypeTree";
     private const string TpkFileName = "RuriTypeTree.tpk";
 
     public static int Main(string[] args)
@@ -22,6 +22,10 @@ internal static class Program
             {
                 return Unreal.UnrealReflectionLane.Run(args[1..]);
             }
+            if (args.Length > 0 && args[0] is Il2Cpp.Il2CppTpkLane.Switch)
+            {
+                return Il2Cpp.Il2CppTpkLane.Run(args[1..]);
+            }
 
             bool drift = args.Length > 0 && args[0] is "--drift";
             if (drift)
@@ -31,7 +35,7 @@ internal static class Program
 
             if (args.Length > 2)
             {
-                throw new ArgumentException($"Usage: Ruri.Tpk [--drift] [<TypeTree dump root>] [<output path>] | Ruri.Tpk {Unreal.UnrealTpkLane.Switch} <mappings.usmap> [<output.tpk>] [<unity layout version>] | Ruri.Tpk {Unreal.UnrealReflectionLane.Switch} <game executable> [<output.usmap>]");
+                throw new ArgumentException($"Usage: Ruri.Tpk [--drift] [<TypeTree dump root>] [<output path>] | Ruri.Tpk {Unreal.UnrealTpkLane.Switch} <mappings.usmap> [<output.tpk>] [<unity layout version>] | Ruri.Tpk {Unreal.UnrealReflectionLane.Switch} <game executable> [<output.usmap>] | Ruri.Tpk {Il2Cpp.Il2CppTpkLane.Switch} [<UnityHeaders directory>] [<TypeTree dump root>] [<output.tpk>]");
             }
 
             string dumpRoot = ResolveDumpRoot(args.Length > 0 ? args[0] : DefaultDumpRoot);

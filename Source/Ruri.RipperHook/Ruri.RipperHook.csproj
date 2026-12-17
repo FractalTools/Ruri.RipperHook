@@ -101,6 +101,9 @@
 		<EmbeddedResource Include="..\Ruri.GameHook\Unity\TypeTree\RuriTypeTree.tpk">
 			<LogicalName>RuriTypeTree.tpk</LogicalName>
 		</EmbeddedResource>
+		<EmbeddedResource Include="..\Ruri.GameHook\Unity\TypeTree\RuriIl2Cpp.tpk">
+			<LogicalName>RuriIl2Cpp.tpk</LogicalName>
+		</EmbeddedResource>
 		<EmbeddedResource Include="..\Ruri.GameHook\Unity\**\*.json">
 			<LogicalName>$([System.String]::Copy('%(RecursiveDir)').Replace('\', '.'))%(Filename)%(Extension)</LogicalName>
 		</EmbeddedResource>
