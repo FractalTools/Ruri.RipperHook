@@ -59,11 +59,11 @@ public static class HumanoidClipGenericizer
     /// <summary>The clip as the pose of the body and the motion of its root. <paramref name="bakePositionXz"/>, <paramref name="bakePositionY"/> and
     /// <paramref name="bakeOrientation"/> are the clip's three Bake Into Pose flags (the muscle clip's LoopBlendPositionXZ, LoopBlendPositionY and
     /// LoopBlendOrientation, which the engine's root motion reads): an axis whose flag is set stays in the body pose, one whose flag is not set is
-    /// the root's motion. They are not the clip's KeepOriginal* flags, which only choose what the root is measured against.</summary>
+    /// the root's motion. They are not the clip's KeepOriginal* flags, which only choose what the root is measured against. <paramref name="mirror"/> plays the clip mirrored (HumanPoseMirror).</summary>
     public static SolvedHumanoidPose? Solve(AvatarMuscleReferential referential,
         List<(string Attribute, HermiteCurve Curve)> channels, float sampleRate,
         bool bakePositionXz, bool bakePositionY, bool bakeOrientation, RootReference? reference = null,
-        (float Start, float Stop)? loopBlend = null, bool goals = false)
+        (float Start, float Stop)? loopBlend = null, bool goals = false, bool mirror = false)
     {
         if (channels.Count == 0 || !HasMuscleChannel(channels))
         {
@@ -103,6 +103,18 @@ public static class HumanoidClipGenericizer
                     values[f * columnCount + c] += delta * Math.Clamp((f / sampleRate - blend.Start) / (blend.Stop - blend.Start), 0f, 1f);
                 }
             }
+        }
+
+        if (mirror)
+        {
+            channels = [.. channels];
+            HumanPoseMirror.Apply(channels, values, columnCount, frameCount);
+            channelIndex.Clear();
+            for (int c = 0; c < columnCount; c++)
+            {
+                channelIndex[channels[c].Attribute] = c;
+            }
+            reference = reference is { } start ? HumanPoseMirror.Apply(start) : null;
         }
 
         RootChannelPlan root = referential.BindClip(channelIndex);

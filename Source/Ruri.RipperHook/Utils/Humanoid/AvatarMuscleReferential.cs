@@ -12,6 +12,8 @@ public sealed class AvatarMuscleReferential
     private const int RightFingerBase = BodySlots + FingerSlotsPerHand;
     private const int TotalSlots = BodySlots + 2 * FingerSlotsPerHand;
 
+    private static readonly (int Bone, int Axis)[] FingerDofs = [(0, 2), (0, 1), (1, 2), (2, 2)];
+
     private static readonly Dictionary<string, (int Slot, int Axis)> MuscleDofTable = BuildMuscleDofTable();
 
     private static readonly (BoneType Parent, BoneType Child, Func<AvatarMuscleReferential, float> Factor)[] TwistSolvePairs =
@@ -639,18 +641,29 @@ public sealed class AvatarMuscleReferential
 
         for (int arm = 0; arm < 2; arm++)
         {
-            string hand = arm == 0 ? "LeftHand" : "RightHand";
             int slotBase = arm == 0 ? LeftFingerBase : RightFingerBase;
-            for (FingerType finger = FingerType.Thumb; finger < FingerType.Last; finger++)
+            int index = 0;
+            foreach (string attribute in FingerAttributes(arm == 0 ? "LeftHand" : "RightHand"))
             {
-                int fingerBase = slotBase + (int)finger * 3;
-                string name = finger.ToAttributeString();
-                table[$"{hand}.{name}.1 Stretched"] = (fingerBase, 2);
-                table[$"{hand}.{name}.Spread"] = (fingerBase, 1);
-                table[$"{hand}.{name}.2 Stretched"] = (fingerBase + 1, 2);
-                table[$"{hand}.{name}.3 Stretched"] = (fingerBase + 2, 2);
+                int finger = index / FingerDofs.Length;
+                (int bone, int axis) = FingerDofs[index % FingerDofs.Length];
+                table[attribute] = (slotBase + finger * 3 + bone, axis);
+                index++;
             }
         }
         return table;
+    }
+
+    /// <summary>The finger muscles of one hand in the order of its HandPose DoF array: per finger proximal stretch, spread, intermediate and distal stretch.</summary>
+    public static IEnumerable<string> FingerAttributes(string hand)
+    {
+        for (FingerType finger = FingerType.Thumb; finger < FingerType.Last; finger++)
+        {
+            string name = finger.ToAttributeString();
+            yield return $"{hand}.{name}.1 Stretched";
+            yield return $"{hand}.{name}.Spread";
+            yield return $"{hand}.{name}.2 Stretched";
+            yield return $"{hand}.{name}.3 Stretched";
+        }
     }
 }
