@@ -31,7 +31,7 @@
 		     live lineage can never disagree. -->
 		<Compile Include="..\Ruri.FModelHook\FModelHook\BlenderBridge\TypeTree\UsmapTypeTreeBuilder.cs" Link="Unreal\UsmapTypeTreeBuilder.cs" />
 		<!-- The IL2CPP lane writes the very type tree model the method dump reads back. -->
-		<Compile Include="..\Ruri.GameHook\Unity\Il2CppMethodDump\Il2CppTypeTree.cs" Link="Contract\Il2CppTypeTree.cs" />
+		<Compile Include="..\Ruri.GameHook\Unity\Il2CppMethodDump\Il2CppLayoutBlob.cs" Link="Contract\Il2CppLayoutBlob.cs" />
 	</ItemGroup>
 
 	<ItemGroup>
