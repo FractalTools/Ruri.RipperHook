@@ -100,7 +100,7 @@ internal static class ExportFilter
         int visited = 0;
         try
         {
-            foreach (IExportCollection collection in ExportPlanHook.Create(bundle, collections).Collections)
+            foreach (IExportCollection collection in ExportPlanHook.Create(exporter, bundle, collections).Collections)
             {
                 container.CurrentCollection = collection;
                 if (collection.Exportable)

@@ -102,6 +102,8 @@ public static class UnityAssetText
         {
             projectExporter.OverrideExporter<IUnityObjectBase>(new DropExporter(references, own), allowInheritance: true);
         }
+
+        protected override IEnumerable<IPostExporter> GetPostExporters() => [];
     }
 
     private sealed class DropExporter(AssetReferences references, HashSet<string> own) : IAssetExporter

@@ -1,8 +1,8 @@
 using System;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using AssetRipper.Assets.Bundles;
 using AssetRipper.Export.UnityProjects;
-using Ruri.Hook.Core;
 
 namespace Ruri.RipperHook.HookUtils.ExportPlanHook;
 
@@ -19,22 +19,21 @@ public delegate IExportPlan ExportPlanFactory(GameBundle bundle, IReadOnlyList<I
 
 public static class ExportPlanHook
 {
-    private static ExportPlanFactory? factory;
+    private static readonly ConditionalWeakTable<ProjectExporter, ExportPlanFactory> Factories = new();
 
-    public static void Register(ExportPlanFactory registered)
+    /// <summary>The plan one export follows, stated by the feature that chose that export's exporters.</summary>
+    public static void Register(ProjectExporter exporter, ExportPlanFactory registered)
     {
         ArgumentNullException.ThrowIfNull(registered);
-        if (factory is not null)
+        if (!Factories.TryAdd(exporter, registered))
         {
             throw new InvalidOperationException("The export loop follows one plan; a second feature registered another.");
         }
-        factory = registered;
-        HookManager.RegisterCleanup(() => factory = null);
     }
 
-    public static IExportPlan Create(GameBundle bundle, IReadOnlyList<IExportCollection> collections)
+    public static IExportPlan Create(ProjectExporter exporter, GameBundle bundle, IReadOnlyList<IExportCollection> collections)
     {
-        return factory?.Invoke(bundle, collections) ?? new HostOrder(collections);
+        return Factories.TryGetValue(exporter, out ExportPlanFactory? factory) ? factory(bundle, collections) : new HostOrder(collections);
     }
 
     private sealed class HostOrder(IReadOnlyList<IExportCollection> collections) : IExportPlan

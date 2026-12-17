@@ -34,8 +34,8 @@ public sealed class CabSelection
 
     public string[] SeedCabNames { get; init; } = [];
 
-    /// <summary>The archives a selection needs beside its own dependencies.</summary>
-    public Func<CabTable, IEnumerable<string>>? Companions { get; init; }
+    /// <summary>The archives the selected ones need beside their own dependencies, named by the archives selected.</summary>
+    public Func<CabTable, IReadOnlyCollection<string>, IEnumerable<string>>? Companions { get; init; }
 
     /// <summary>
     /// Whether a selection whose whole closure is scripted data -- rows exporting nothing but
@@ -118,7 +118,8 @@ public sealed class CabSelection
         }
         if (Companions is { } companions)
         {
-            foreach (string cab in companions(table))
+            string[] selected = [.. seeds.Where(id => id < table.Count).Select(table.CabName)];
+            foreach (string cab in companions(table, selected))
             {
                 if (table.TryGetId(cab, out int id))
                 {

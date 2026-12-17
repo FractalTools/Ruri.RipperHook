@@ -31,13 +31,13 @@ internal static class ModRootSync
 
     private static readonly Regex GuidToken = new("(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])", RegexOptions.CultureInvariant);
 
-    /// <summary>The guids each authored file of the mod names, joined by ';' within a file and by '|' between files, so the export reaches them and pairs what one file names together.</summary>
+    /// <summary>The guids the authored files of the mod name, joined by ';', so the export reaches them.</summary>
     public static string AuthoredReferences(string modRoot, bool written)
     {
         string root = Path.GetFullPath(modRoot);
         string assets = Path.Combine(root, "Assets");
         HashSet<string> exported = written ? Written(root) : [];
-        List<string> files = [];
+        HashSet<string> guids = new(StringComparer.Ordinal);
         foreach (string file in Directory.Exists(assets) ? Directory.EnumerateFiles(assets, "*", SearchOption.AllDirectories) : [])
         {
             string relative = Path.GetRelativePath(root, file).Replace('\\', '/');
@@ -47,13 +47,9 @@ internal static class ModRootSync
             }
             string text = File.ReadAllText(file);
             string? own = file.EndsWith(MetaSuffix, StringComparison.Ordinal) ? JsonNode.Parse(text)?["guid"]?.GetValue<string>() : null;
-            string[] guids = [.. GuidToken.Matches(text).Select(match => match.Value).Where(guid => guid != own).Distinct(StringComparer.Ordinal)];
-            if (guids.Length > 0)
-            {
-                files.Add(string.Join(';', guids));
-            }
+            guids.UnionWith(GuidToken.Matches(text).Select(match => match.Value).Where(guid => guid != own));
         }
-        return string.Join('|', files);
+        return string.Join(';', guids);
     }
 
     /// <summary>The files the last export into the mod root wrote, relative to the root.</summary>
