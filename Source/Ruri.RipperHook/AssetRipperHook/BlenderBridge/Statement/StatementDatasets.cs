@@ -183,7 +183,7 @@ public static class StatementDatasets
             + "names a render pipeline profile and nothing of the camera, is left out) the seeds place, one row each: the node it "
             + "sits on (its source path, the path the scene layer states the node by), the class of its script, and the component "
             + "as a JSON record -- whether it is enabled and every field its script serializes, each under the name the script gives "
-            + "it, a vector as an object of x, y and z, a pointer to an object of the scene as the source path of that object, a "
+            + "it, a vector as an object of X, Y and Z, a pointer to an object of the scene as the source path of that object, a "
             + "pointer to a scriptable object (a noise profile, a table of blends) as the asset itself with its name. A pointer to "
             + "a node the selection does not hold, or to anything a layer of nodes cannot state, refuses this table, never leaves a "
             + "component out of it (the report names each component that could not be stated; the other tables are unaffected). "
@@ -206,7 +206,7 @@ public static class StatementDatasets
             + "the controller it plays and the avatar it was built with, whether it is enabled, whether it applies root "
             + "motion, its update and culling modes, whether its controller keeps its state when the object is disabled "
             + "and enabled again, how many nodes of that path come before its node (path_ordinal, the number a script record "
-            + "states as its pathOrdinal, which tells apart the Animators of nodes that share a path), and what its avatar is "
+            + "states as its PathOrdinal, which tells apart the Animators of nodes that share a path), and what its avatar is "
             + "(avatar_kind, Humanoid or Generic, empty without an avatar) with the human scale the engine's Animator.humanScale "
             + "states (human_scale: that of a humanoid avatar's human, 1 for a generic avatar and for no avatar)." + CommonText, Animators, cacheIdentity: SnapshotIdentity, cacheGate: Gate);
         Datasets.Publish(ArchivesId, DataRole.Internal, [DataParam.List(Seed, required: true)],

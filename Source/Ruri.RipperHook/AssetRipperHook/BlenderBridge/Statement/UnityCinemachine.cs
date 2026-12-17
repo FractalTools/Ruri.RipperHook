@@ -25,7 +25,7 @@ namespace Ruri.RipperHook.BlenderBridge.Statements;
 /// everything the component reads. A pointer to any other object of a loaded archive (an input action reference, a profile of
 /// another package) is the <c>asset</c> reference the script records state, the key, the class and the name of the object, so
 /// that the layers of the scripts hold what it is and this record names it; a pointer to an object no loaded archive holds
-/// refuses the record. A vector is an object of its components, x, y and z in lower case.
+/// refuses the record. A vector is an object of its components, X, Y and Z.
 /// </summary>
 public sealed class UnityCinemachine : UnityScriptRecords
 {
@@ -108,8 +108,8 @@ public sealed class UnityCinemachine : UnityScriptRecords
 
     protected override JsonNode? EngineStruct(IUnityAssetBase value, AssetCollection collection) => value switch
     {
-        IVector2f vector => new JsonObject { ["x"] = Number(vector.X), ["y"] = Number(vector.Y) },
-        IVector3f vector => new JsonObject { ["x"] = Number(vector.X), ["y"] = Number(vector.Y), ["z"] = Number(vector.Z) },
+        IVector2f vector => new JsonObject { ["X"] = Number(vector.X), ["Y"] = Number(vector.Y) },
+        IVector3f vector => new JsonObject { ["X"] = Number(vector.X), ["Y"] = Number(vector.Y), ["Z"] = Number(vector.Z) },
         _ => base.EngineStruct(value, collection),
     };
 

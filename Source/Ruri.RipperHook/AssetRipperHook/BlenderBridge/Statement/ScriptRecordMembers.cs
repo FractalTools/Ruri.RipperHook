@@ -5,21 +5,21 @@ namespace Ruri.RipperHook.BlenderBridge.Statements;
 /// carry the names the game's own scripts give them.</summary>
 public static class ScriptRecordMembers
 {
-    public const string Key = "key";
-    public const string Root = "root";
-    public const string Path = "path";
-    public const string PathOrdinal = "pathOrdinal";
-    public const string Class = "class";
-    public const string Namespace = "namespace";
-    public const string Assembly = "assembly";
-    public const string ClassOrdinal = "classOrdinal";
-    public const string Enabled = "enabled";
-    public const string Name = "name";
-    public const string Container = "container";
-    public const string Fields = "fields";
-    public const string Json = "json";
-    public const string Unreadable = "unreadable";
-    public const string Kind = "kind";
+    public const string Key = "Key";
+    public const string Root = "Root";
+    public const string Path = "Path";
+    public const string PathOrdinal = "PathOrdinal";
+    public const string Class = "Class";
+    public const string Namespace = "Namespace";
+    public const string Assembly = "Assembly";
+    public const string ClassOrdinal = "ClassOrdinal";
+    public const string Enabled = "Enabled";
+    public const string Name = "Name";
+    public const string Container = "Container";
+    public const string Fields = "Fields";
+    public const string Json = "Json";
+    public const string Unreadable = "Unreadable";
+    public const string Kind = "Kind";
 
     public const string ComponentRow = "component";
     public const string AssetRow = "asset";

@@ -2397,7 +2397,7 @@ public sealed partial class UnityStatement
     };
 
     /// <summary>How many nodes of <paramref name="path"/> come before <paramref name="placed"/> in the statement: the number a
-    /// script record states as its pathOrdinal (the order the placed objects are added in, which is the order of the node table).</summary>
+    /// script record states as its PathOrdinal (the order the placed objects are added in, which is the order of the node table).</summary>
     private int PathOrdinalOf(IGameObject? placed, string path)
     {
         int before = 0;
