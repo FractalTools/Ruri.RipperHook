@@ -1,8 +1,5 @@
 using System.Runtime.InteropServices;
 using System.Text.Json;
-using System.Text.RegularExpressions;
-using AssetRipper.Checksum;
-using Cpp2IL.Core.Model.Contexts;
 using Ruri.RipperHook.Animation;
 using Ruri.RipperHook.BlenderBridge;
 using Ruri.RipperHook.Humanoid;
@@ -21,32 +18,13 @@ namespace Ruri.RipperHook.BlenderBridge.Statements;
 /// curve whose index entry says <c>weighted</c>, three more arrays: in weights and out weights as wide
 /// as the values, then one weighted mode per key) -- so a reader cannot tell a repaired clip from a raw one.
 /// </summary>
-public static partial class ClipStatement
+public static class ClipStatement
 {
-    private const int AnimatorClassId = 95;
-
-    /// <summary>The placeholder AssetRipper names an engine curve by when its field hash reverses to no field (AnimationClipConverter.cs:510).</summary>
-    [GeneratedRegex("^typetree_0x([0-9A-Fa-f]{1,8})_")]
-    private static partial Regex HashedAttribute();
-
-    /// <summary>Every string literal of the player's IL2CPP metadata by its CRC32: an Animator curve binds by the CRC32 of the
-    /// name the game reads it by, and that name is a literal of the game's code.</summary>
-    public static Dictionary<uint, string> LiteralNames(ApplicationAnalysisContext app)
-    {
-        Dictionary<uint, string> names = new();
-        for (int index = 0; index < app.Metadata.stringLiterals.Length; index++)
-        {
-            string text = app.Metadata.GetStringLiteralFromIndex((uint)index);
-            names.TryAdd(Crc32Algorithm.HashUTF8(text), text);
-        }
-        return names;
-    }
-
     private sealed class Channel
     {
         public required string Kind { get; init; }
         public required string Path { get; set; }
-        public string? Attribute { get; set; }
+        public string? Attribute { get; init; }
         public int ClassId { get; init; }
         public int Keys { get; init; }
         public string? Component { get; init; }
@@ -146,28 +124,9 @@ public static partial class ClipStatement
     /// re-anchors every curve; <paramref name="avatarJson"/>, when stated, solves a
     /// muscle-encoded clip into bone curves that replace whatever rode on those paths.</summary>
     public static StatementClip Restate(StatementClip clip, IReadOnlyList<string> skeletonPaths,
-        string avatarJson, Action<string> note, Lazy<Dictionary<uint, string>> literalNames)
+        string avatarJson, Action<string> note)
     {
         (ClipCurveBlob.ClipIndex meta, List<Channel> channels) = Parse(clip.MetaJson, clip.Curves);
-        List<string> nameless = [];
-        foreach (Channel channel in channels)
-        {
-            if (channel.ClassId == AnimatorClassId && channel.Attribute is { } attribute && HashedAttribute().Match(attribute) is { Success: true } hashed)
-            {
-                if (literalNames.Value.TryGetValue(Convert.ToUInt32(hashed.Groups[1].Value, 16), out string? name))
-                {
-                    channel.Attribute = name;
-                }
-                else
-                {
-                    nameless.Add(attribute);
-                }
-            }
-        }
-        if (nameless.Count > 0)
-        {
-            note($"{clip.Name}: {nameless.Count} Animator curve(s) hash to no literal of the player: {string.Join(", ", nameless)}");
-        }
         HashSet<string> paths = new(skeletonPaths, StringComparer.Ordinal);
         Dictionary<uint, string> suffixes = UnitySkinning.SuffixTable(skeletonPaths);
         (int repaired, int unmatched) = Repair(channels, paths, suffixes);

@@ -1,4 +1,3 @@
-using Ruri.RipperHook.AR;
 using System.Runtime.CompilerServices;
 using Ruri.RipperHook.CabMapping;
 using Ruri.RipperHook.BlenderBridge.Data;
@@ -453,10 +452,9 @@ public static class StatementDatasets
         string avatar = request.Text(Avatar);
         List<StatementClip> restated = new(statement.Clips.Count);
         List<string> notes = [];
-        Lazy<Dictionary<uint, string>> literalNames = new(() => ClipStatement.LiteralNames(Il2CppInstallContext.For(request.GameRoot)));
         foreach (StatementClip clip in statement.Clips)
         {
-            restated.Add(ClipStatement.Restate(clip, paths, avatar, notes.Add, literalNames));
+            restated.Add(ClipStatement.Restate(clip, paths, avatar, notes.Add));
         }
         ColumnTable table = StatementTables.Clips(ClipsId, restated);
         foreach (string entry in notes)
