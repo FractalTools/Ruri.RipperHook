@@ -26,10 +26,15 @@
              Building a kernel project ALONE afterwards copies that project's own narrower
              picks over some of them, which is harmless for the kernel and a downgrade for
              the module, so a single-project build is for iterating and the solution build
-             is what a host should be pointed at. -->
+             is what a host should be pointed at.
+
+             Only the bases are set here: Configuration is still empty while this file is read
+             by a build given no -c, so the SDK appends it once it has defaulted it, and a pure
+             build gets a root of its own so it never replaces the build a host loads. -->
         <RuriOutputRoot>$(MSBuildThisFileDirectory)0Bins\</RuriOutputRoot>
-        <OutputPath>$(RuriOutputRoot)$(Configuration)\</OutputPath>
-        <IntermediateOutputPath>$(RuriOutputRoot)obj\$(MSBuildProjectName)\$(Configuration)\</IntermediateOutputPath>
+        <RuriOutputRoot Condition="'$(PureRelease)' == 'true'">$(RuriOutputRoot)Pure\</RuriOutputRoot>
+        <BaseOutputPath>$(RuriOutputRoot)</BaseOutputPath>
+        <BaseIntermediateOutputPath>$(RuriOutputRoot)obj\$(MSBuildProjectName)\</BaseIntermediateOutputPath>
 
         <Version>1.0.0.0</Version>
         <AssemblyVersion>$(Version)</AssemblyVersion>

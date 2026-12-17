@@ -102,7 +102,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: FModelHook-PureRelease
-          path: Source/0Bins/Release/**
+          path: Source/0Bins/Pure/Release/**
           if-no-files-found: error
 
   build-pure-ripperhook:
@@ -187,7 +187,7 @@ jobs:
         uses: actions/upload-artifact@v4
         with:
           name: RipperHook-PureRelease
-          path: Source/0Bins/Release/**
+          path: Source/0Bins/Pure/Release/**
           if-no-files-found: error
 
   publish-latest:

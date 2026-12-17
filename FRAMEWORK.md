@@ -1,5 +1,5 @@
 Ruri-RipperHook 框架事实:只记与常识相反或读代码得不到的约束与坑,规则见 CLAUDE.md。
-1. 只能整解决方案编译(dotnet build -c Debug),两个读取器共用 Source/0Bins/Debug,单编内核会把共享包覆盖回较窄版本。
+1. 只能整解决方案编译(dotnet build -c Debug 或 -c Release),两个读取器共用 Source/0Bins/<配置> 这一个带钩子的目录,公开 CI 的 -p:PureRelease=true 纯净版落 Source/0Bins/Pure,单编内核会把共享包覆盖回较窄版本。
 2. 继承来的 public static hook 不被 ApplyTypeHooks 拾取(无 FlattenHierarchy),须在派生类 InitAttributeHook 显式 apply;单 Ret 的 void 实例方法上 postfix-continue 不可靠。
 3. 整体替换复刻的是写 hook 当天的上游快照,HookTargetFingerprint 比对 HookBaselines.json(按优化配置分存),换配置前先设 RURI_HOOK_BASELINE=1 录基线。
 4. AR 不留 ObjectInfo.ObjectData 也不设 AssetCollection.FilePath,只能在 SerializedAssetCollection.ReadData postfix 取;BuildAssetList 期间禁调 asset.Write,bundle 重建不支持(用 AssetsTools.NET)。
