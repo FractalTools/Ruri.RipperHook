@@ -4,25 +4,9 @@ using Ruri.RipperHook.Animation;
 namespace Ruri.RipperHook.Humanoid;
 
 /// <summary>The source game's mecanim::human::HumanPoseMirror (UnityPlayer.dll RVA 0x14db5c4, UnitySource mecanim::human::HumanPoseMirror) as a renaming of clip channels: every mirrored value is one source value times plus or minus one, read by emulating that function.
-/// The muscle order is the game's 61-muscle table (UnityPlayer.dll RVA 0x1ca29e8); goal rotations are the mirrored rotation times a half turn, about y for the feet and about z for the hands.</summary>
+/// The muscle order is HumanMuscles.Names; goal rotations are the mirrored rotation times a half turn, about y for the feet and about z for the hands.</summary>
 public static class HumanPoseMirror
 {
-    private static readonly string[] Muscles =
-    [
-        "Spine Front-Back", "Spine Left-Right", "Spine Twist Left-Right", "Chest Front-Back", "Chest Left-Right", "Chest Twist Left-Right",
-        "UpperChest Front-Back", "UpperChest Left-Right", "UpperChest Twist Left-Right", "Neck Nod Down-Up", "Neck Tilt Left-Right", "Neck Turn Left-Right",
-        "Head Nod Down-Up", "Head Tilt Left-Right", "Head Turn Left-Right", "Left Eye Down-Up", "Left Eye In-Out", "Right Eye Down-Up", "Right Eye In-Out",
-        "Jaw Close", "Jaw Left-Right",
-        "Left Upper Leg Front-Back", "Left Upper Leg In-Out", "Left Upper Leg Twist In-Out", "Left Lower Leg Stretch", "Left Lower Leg Twist In-Out",
-        "Left Foot Up-Down", "Left Foot Twist In-Out", "Left Foot Twist Roll", "Left Toes Up-Down", "Left Toes Left-Right", "Left Toes Twist Roll",
-        "Right Upper Leg Front-Back", "Right Upper Leg In-Out", "Right Upper Leg Twist In-Out", "Right Lower Leg Stretch", "Right Lower Leg Twist In-Out",
-        "Right Foot Up-Down", "Right Foot Twist In-Out", "Right Foot Twist Roll", "Right Toes Up-Down", "Right Toes Left-Right", "Right Toes Twist Roll",
-        "Left Shoulder Down-Up", "Left Shoulder Front-Back", "Left Arm Down-Up", "Left Arm Front-Back", "Left Arm Twist In-Out", "Left Forearm Stretch",
-        "Left Forearm Twist In-Out", "Left Hand Down-Up", "Left Hand In-Out",
-        "Right Shoulder Down-Up", "Right Shoulder Front-Back", "Right Arm Down-Up", "Right Arm Front-Back", "Right Arm Twist In-Out", "Right Forearm Stretch",
-        "Right Forearm Twist In-Out", "Right Hand Down-Up", "Right Hand In-Out",
-    ];
-
     private const int CenterMuscles = 21;
     private const int LegMuscles = 11;
     private const int ArmMuscles = 9;
@@ -66,7 +50,7 @@ public static class HumanPoseMirror
         Dictionary<string, (string, float)> targets = new(StringComparer.Ordinal);
         for (int muscle = 0; muscle < CenterMuscles; muscle++)
         {
-            targets[Muscles[muscle]] = (Muscles[muscle], Array.IndexOf(NegatedCenterMuscles, muscle) >= 0 ? -1f : 1f);
+            targets[HumanMuscles.Names[muscle]] = (HumanMuscles.Names[muscle], Array.IndexOf(NegatedCenterMuscles, muscle) >= 0 ? -1f : 1f);
         }
         Swap(targets, CenterMuscles, CenterMuscles + LegMuscles, LegMuscles);
         Swap(targets, CenterMuscles + 2 * LegMuscles, CenterMuscles + 2 * LegMuscles + ArmMuscles, ArmMuscles);
@@ -94,8 +78,8 @@ public static class HumanPoseMirror
     {
         for (int offset = 0; offset < count; offset++)
         {
-            targets[Muscles[left + offset]] = (Muscles[right + offset], 1f);
-            targets[Muscles[right + offset]] = (Muscles[left + offset], 1f);
+            targets[HumanMuscles.Names[left + offset]] = (HumanMuscles.Names[right + offset], 1f);
+            targets[HumanMuscles.Names[right + offset]] = (HumanMuscles.Names[left + offset], 1f);
         }
     }
 

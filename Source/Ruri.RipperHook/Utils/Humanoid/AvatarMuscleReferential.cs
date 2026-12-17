@@ -580,64 +580,18 @@ public sealed class AvatarMuscleReferential
 
     private static Dictionary<string, (int Slot, int Axis)> BuildMuscleDofTable()
     {
-        Dictionary<string, (int, int)> table = new(95, StringComparer.Ordinal)
+        Dictionary<string, (int, int)> table = new(95, StringComparer.Ordinal);
+        for (int bone = 0; bone < BodySlots; bone++)
         {
-            ["Spine Front-Back"] = ((int)BoneType.Spine, 2),
-            ["Spine Left-Right"] = ((int)BoneType.Spine, 1),
-            ["Spine Twist Left-Right"] = ((int)BoneType.Spine, 0),
-            ["Chest Front-Back"] = ((int)BoneType.Chest, 2),
-            ["Chest Left-Right"] = ((int)BoneType.Chest, 1),
-            ["Chest Twist Left-Right"] = ((int)BoneType.Chest, 0),
-            ["UpperChest Front-Back"] = ((int)BoneType.UpperChest, 2),
-            ["UpperChest Left-Right"] = ((int)BoneType.UpperChest, 1),
-            ["UpperChest Twist Left-Right"] = ((int)BoneType.UpperChest, 0),
-            ["Neck Nod Down-Up"] = ((int)BoneType.Neck, 2),
-            ["Neck Tilt Left-Right"] = ((int)BoneType.Neck, 1),
-            ["Neck Turn Left-Right"] = ((int)BoneType.Neck, 0),
-            ["Head Nod Down-Up"] = ((int)BoneType.Head, 2),
-            ["Head Tilt Left-Right"] = ((int)BoneType.Head, 1),
-            ["Head Turn Left-Right"] = ((int)BoneType.Head, 0),
-            ["Left Eye Down-Up"] = ((int)BoneType.LeftEye, 2),
-            ["Left Eye In-Out"] = ((int)BoneType.LeftEye, 1),
-            ["Right Eye Down-Up"] = ((int)BoneType.RightEye, 2),
-            ["Right Eye In-Out"] = ((int)BoneType.RightEye, 1),
-            ["Jaw Close"] = ((int)BoneType.Jaw, 2),
-            ["Jaw Left-Right"] = ((int)BoneType.Jaw, 1),
-            ["Left Upper Leg Front-Back"] = ((int)BoneType.LeftUpperLeg, 2),
-            ["Left Upper Leg In-Out"] = ((int)BoneType.LeftUpperLeg, 1),
-            ["Left Upper Leg Twist In-Out"] = ((int)BoneType.LeftUpperLeg, 0),
-            ["Left Lower Leg Stretch"] = ((int)BoneType.LeftLowerLeg, 2),
-            ["Left Lower Leg Twist In-Out"] = ((int)BoneType.LeftLowerLeg, 0),
-            ["Left Foot Up-Down"] = ((int)BoneType.LeftFoot, 2),
-            ["Left Foot Twist In-Out"] = ((int)BoneType.LeftFoot, 1),
-            ["Left Toes Up-Down"] = ((int)BoneType.LeftToes, 1),
-            ["Right Upper Leg Front-Back"] = ((int)BoneType.RightUpperLeg, 2),
-            ["Right Upper Leg In-Out"] = ((int)BoneType.RightUpperLeg, 1),
-            ["Right Upper Leg Twist In-Out"] = ((int)BoneType.RightUpperLeg, 0),
-            ["Right Lower Leg Stretch"] = ((int)BoneType.RightLowerLeg, 2),
-            ["Right Lower Leg Twist In-Out"] = ((int)BoneType.RightLowerLeg, 0),
-            ["Right Foot Up-Down"] = ((int)BoneType.RightFoot, 2),
-            ["Right Foot Twist In-Out"] = ((int)BoneType.RightFoot, 1),
-            ["Right Toes Up-Down"] = ((int)BoneType.RightToes, 1),
-            ["Left Shoulder Down-Up"] = ((int)BoneType.LeftShoulder, 2),
-            ["Left Shoulder Front-Back"] = ((int)BoneType.LeftShoulder, 1),
-            ["Left Arm Down-Up"] = ((int)BoneType.LeftUpperArm, 2),
-            ["Left Arm Front-Back"] = ((int)BoneType.LeftUpperArm, 1),
-            ["Left Arm Twist In-Out"] = ((int)BoneType.LeftUpperArm, 0),
-            ["Left Forearm Stretch"] = ((int)BoneType.LeftLowerArm, 2),
-            ["Left Forearm Twist In-Out"] = ((int)BoneType.LeftLowerArm, 0),
-            ["Left Hand Down-Up"] = ((int)BoneType.LeftHand, 2),
-            ["Left Hand In-Out"] = ((int)BoneType.LeftHand, 1),
-            ["Right Shoulder Down-Up"] = ((int)BoneType.RightShoulder, 2),
-            ["Right Shoulder Front-Back"] = ((int)BoneType.RightShoulder, 1),
-            ["Right Arm Down-Up"] = ((int)BoneType.RightUpperArm, 2),
-            ["Right Arm Front-Back"] = ((int)BoneType.RightUpperArm, 1),
-            ["Right Arm Twist In-Out"] = ((int)BoneType.RightUpperArm, 0),
-            ["Right Forearm Stretch"] = ((int)BoneType.RightLowerArm, 2),
-            ["Right Forearm Twist In-Out"] = ((int)BoneType.RightLowerArm, 0),
-            ["Right Hand Down-Up"] = ((int)BoneType.RightHand, 2),
-            ["Right Hand In-Out"] = ((int)BoneType.RightHand, 1),
-        };
+            for (int dof = 0; dof < HumanMuscles.DofsPerBone; dof++)
+            {
+                int muscle = HumanMuscles.BoneDofs[bone * HumanMuscles.DofsPerBone + HumanMuscles.DofsPerBone - 1 - dof];
+                if (muscle >= 0)
+                {
+                    table[HumanMuscles.Names[muscle]] = (bone, dof);
+                }
+            }
+        }
 
         for (int arm = 0; arm < 2; arm++)
         {
