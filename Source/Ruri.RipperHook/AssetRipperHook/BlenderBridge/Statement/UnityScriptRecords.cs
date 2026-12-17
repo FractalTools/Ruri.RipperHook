@@ -60,7 +60,7 @@ public abstract class UnityScriptRecords
     {
         foreach (string name in names)
         {
-            source.Remove(name);
+            source.Remove(ScriptRecordMembers.Member(name));
         }
         return source;
     }
@@ -81,7 +81,7 @@ public abstract class UnityScriptRecords
             _trail.RemoveAt(_trail.Count - 1);
             if (value is not null)
             {
-                result[fields[index].Name] = value;
+                ScriptRecordMembers.Add(result, fields[index].Name, value);
             }
         }
         Extend(structure, collection, result);

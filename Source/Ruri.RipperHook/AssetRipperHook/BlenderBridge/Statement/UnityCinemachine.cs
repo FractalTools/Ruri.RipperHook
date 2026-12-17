@@ -32,8 +32,6 @@ public sealed class UnityCinemachine : UnityScriptRecords
     public const string Assembly = "Cinemachine";
 
     private const string PostProcessing = "CinemachinePostProcessing";
-    private const string EnabledMember = "m_Enabled";
-    private const string NameMember = "m_Name";
 
     private readonly Func<IGameObject, string?> _pathOf;
     private readonly Func<IUnityObjectBase, string> _keyOf;
@@ -59,7 +57,7 @@ public sealed class UnityCinemachine : UnityScriptRecords
     {
         _component = $"{component.ScriptClass()} on {component.GameObjectP?.Name.String}";
         JsonObject record = Structure(StructureOf(component), component.Collection);
-        record.Insert(0, EnabledMember, component.Enabled != 0);
+        record.Insert(0, ScriptRecordMembers.Enabled, component.Enabled != 0);
         return record;
     }
 
@@ -120,7 +118,7 @@ public sealed class UnityCinemachine : UnityScriptRecords
             throw Refused($"reaches '{asset.Name.String}' through itself");
         }
         JsonObject record = Structure(StructureOf(asset), asset.Collection);
-        record.Insert(0, NameMember, asset.Name.String);
+        record.Insert(0, ScriptRecordMembers.Name, asset.Name.String);
         _embedding.Remove(asset);
         return record;
     }

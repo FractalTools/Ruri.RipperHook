@@ -95,10 +95,10 @@ internal sealed class UnityJsonWalker : AssetWalker
         int open = field.Length > 3 && field[^1] == ']' ? field.LastIndexOf('[') : -1;
         if (open <= 0 || !int.TryParse(field.AsSpan(open + 1, field.Length - open - 2), NumberStyles.None, CultureInfo.InvariantCulture, out int index))
         {
-            target[field] = value;
+            ScriptRecordMembers.Add(target, field, value);
             return;
         }
-        string name = field[..open];
+        string name = ScriptRecordMembers.Member(field[..open]);
         JsonArray elements;
         if (target[name] is null)
         {

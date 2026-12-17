@@ -21,8 +21,8 @@ namespace Ruri.RipperHook.BlenderBridge;
 /// <summary>One animation event of a clip, as the source serializes it: when it fires, the function it calls, its string, float and
 /// integer parameters, the object it passes (stated as the asset reference the script records use: kind, key, class, name; null where
 /// it passes none) and how the call is sent (<c>SendMessageOptions</c> as its serialized integer).</summary>
-internal sealed record ClipEvent(float time, string functionName, string stringParameter, float floatParameter, int intParameter,
-    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonObject? objectReference, int messageOptions);
+internal sealed record ClipEvent(float Time, string FunctionName, string StringParameter, float FloatParameter, int IntParameter,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] JsonObject? ObjectReferenceParameter, int MessageOptions);
 
 public static class ClipCurveBlob
 {

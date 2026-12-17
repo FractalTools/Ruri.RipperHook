@@ -116,7 +116,7 @@ public sealed class UnityScripts : UnityScriptRecords
         record[ScriptRecordMembers.Assembly] = string.Empty;
         record[ScriptRecordMembers.ClassOrdinal] = ClassOrdinal(component, holder);
         JsonObject fields = Walk(component, component.Collection, UnityScriptAdditions.Dropped(className), _members.Of(className));
-        if (fields.Remove(ScriptRecordMembers.EnabledField, out JsonNode? enabled) && enabled is not null)
+        if (fields.Remove(ScriptRecordMembers.Enabled, out JsonNode? enabled) && enabled is not null)
         {
             record[ScriptRecordMembers.Enabled] = enabled.GetValue<int>() != 0;
         }
