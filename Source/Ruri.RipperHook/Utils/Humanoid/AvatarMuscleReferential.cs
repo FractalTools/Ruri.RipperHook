@@ -14,7 +14,9 @@ public sealed class AvatarMuscleReferential
 
     private static readonly (int Bone, int Axis)[] FingerDofs = [(0, 2), (0, 1), (1, 2), (2, 2)];
 
-    private static readonly Dictionary<string, (int Slot, int Axis)> MuscleDofTable = BuildMuscleDofTable();
+    private static (HumanMuscles Layout, Dictionary<string, (int Slot, int Axis)> Table) _muscleDofs;
+
+    private static Dictionary<string, (int Slot, int Axis)> MuscleDofTable => _muscleDofs.Layout == HumanMuscles.Current ? _muscleDofs.Table : (_muscleDofs = (HumanMuscles.Current, BuildMuscleDofTable(HumanMuscles.Current))).Table;
 
     private static readonly (BoneType Parent, BoneType Child, Func<AvatarMuscleReferential, float> Factor)[] TwistSolvePairs =
     {
@@ -578,17 +580,17 @@ public sealed class AvatarMuscleReferential
 
     private static float GetComponent(Vector3 v, int index) => index switch { 0 => v.X, 1 => v.Y, _ => v.Z };
 
-    private static Dictionary<string, (int Slot, int Axis)> BuildMuscleDofTable()
+    private static Dictionary<string, (int Slot, int Axis)> BuildMuscleDofTable(HumanMuscles layout)
     {
         Dictionary<string, (int, int)> table = new(95, StringComparer.Ordinal);
         for (int bone = 0; bone < BodySlots; bone++)
         {
             for (int dof = 0; dof < HumanMuscles.DofsPerBone; dof++)
             {
-                int muscle = HumanMuscles.BoneDofs[bone * HumanMuscles.DofsPerBone + HumanMuscles.DofsPerBone - 1 - dof];
+                int muscle = layout.BoneDofs[bone * HumanMuscles.DofsPerBone + HumanMuscles.DofsPerBone - 1 - dof];
                 if (muscle >= 0)
                 {
-                    table[HumanMuscles.Names[muscle]] = (bone, dof);
+                    table[layout.Names[muscle]] = (bone, dof);
                 }
             }
         }

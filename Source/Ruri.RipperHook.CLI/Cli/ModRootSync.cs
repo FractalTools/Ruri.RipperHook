@@ -8,11 +8,11 @@ using System.Text.RegularExpressions;
 namespace Ruri.RipperHook.CLI;
 
 /// <summary>
-/// Puts one finished export into a mod root. The export is deterministic, so the mod root holds no copy of it
-/// that anything else has to keep: every class folder of the export is mapped to the one folder of the mod that
-/// belongs to the exporter alone, and that folder is made to equal what the export holds -- files the export no
-/// longer has are deleted, files that are the same are left untouched, the rest are moved in from the staging
-/// folder (which is on the mod root's volume, so a move is a rename and a large export costs no copy).
+/// Puts one finished export into a mod root. Every class folder of the export is mapped to a folder of the mod and its
+/// files are moved in from the staging folder (on the mod root's volume, so a move is a rename). The exporter owns only
+/// the files it wrote: the mod root keeps the list of them, and a file on the last list that this export no longer
+/// writes is deleted, as MSBuild's IncrementalClean deletes the prior writes of FileListAbsolute.txt that the current
+/// build did not write (Microsoft.Common.CurrentVersion.targets:388, :5795-5837).
 /// </summary>
 internal static class ModRootSync
 {
@@ -20,15 +20,13 @@ internal static class ModRootSync
     private const string DataFolder = "Assets/Data/Gameplay";
     private const string MetaSuffix = ".meta";
     private const string AsideFolder = "RipperHookModRoot";
+    private const string FileList = "ExportFileList.txt";
 
     /// <summary>Class folders of the export that hold art whatever their files are named; every other top folder (a data class, or the first segment of a container path the assets are addressed by) goes to the data folder unless the file itself is art.</summary>
     private static readonly HashSet<string> ArtClasses = new(StringComparer.Ordinal) { "Mesh", "Texture2D", "AudioClip" };
 
     /// <summary>A file outside the art class folders with one of these extensions is art all the same (a texture, a mesh or a sound the project kept in that folder) and goes to the art folder of its class.</summary>
     private static readonly HashSet<string> ArtExtensions = new(StringComparer.OrdinalIgnoreCase) { ".ktx2", ".png", ".tga", ".mesh", ".ogg" };
-
-    /// <summary>Paths of the mod, relative to its root, inside the exporter's folders that are not export products (the mod's content library) and so are never deleted.</summary>
-    private static readonly string[] Preserved = ["Assets/Data/Gameplay/Resources/ModContent/"];
 
     private static readonly Regex GuidToken = new("(?<![0-9a-f])[0-9a-f]{32}(?![0-9a-f])", RegexOptions.CultureInvariant);
 
@@ -37,11 +35,12 @@ internal static class ModRootSync
     {
         string root = Path.GetFullPath(modRoot);
         string assets = Path.Combine(root, "Assets");
+        HashSet<string> exported = written ? Written(root) : [];
         List<string> files = [];
         foreach (string file in Directory.Exists(assets) ? Directory.EnumerateFiles(assets, "*", SearchOption.AllDirectories) : [])
         {
             string relative = Path.GetRelativePath(root, file).Replace('\\', '/');
-            if (written && Owned(relative))
+            if (exported.Contains(relative))
             {
                 continue;
             }
@@ -54,8 +53,12 @@ internal static class ModRootSync
         return string.Join('|', files);
     }
 
-    private static bool Owned(string relative) => (relative.StartsWith(ArtsFolder + "/", StringComparison.OrdinalIgnoreCase) || relative.StartsWith(DataFolder + "/", StringComparison.OrdinalIgnoreCase))
-        && !Preserved.Any(prefix => relative.StartsWith(prefix, StringComparison.OrdinalIgnoreCase));
+    /// <summary>The files the last export into the mod root wrote, relative to the root.</summary>
+    private static HashSet<string> Written(string root)
+    {
+        string list = Path.Combine(root, FileList);
+        return File.Exists(list) ? new HashSet<string>(File.ReadAllLines(list).Where(static line => line.Length > 0), StringComparer.OrdinalIgnoreCase) : new HashSet<string>(StringComparer.OrdinalIgnoreCase);
+    }
 
     /// <summary>The staging folder of one export: next to nothing else, on the volume of the mod root.</summary>
     public static string StagingFor(string modRoot)
@@ -97,38 +100,39 @@ internal static class ModRootSync
             }
         }
 
-        int deleted = 0;
-        foreach (string target in (string[])[ArtsFolder, DataFolder])
-        {
-            string directory = Path.Combine(root, target.Replace('/', Path.DirectorySeparatorChar));
-            if (!Directory.Exists(directory))
-            {
-                continue;
-            }
-            foreach (string file in Directory.EnumerateFiles(directory, "*", SearchOption.AllDirectories).ToList())
-            {
-                if (Owned(Path.GetRelativePath(root, file).Replace('\\', '/')))
-                {
-                    File.Delete(file);
-                    deleted++;
-                }
-            }
-            RemoveEmpty(directory);
-        }
-
         foreach ((string relative, string source) in plan)
         {
             string destination = Path.Combine(root, relative.Replace('/', Path.DirectorySeparatorChar));
             Directory.CreateDirectory(Path.GetDirectoryName(destination)!);
             File.Move(source, destination, true);
         }
+
+        int deleted = 0;
+        foreach (string orphan in Written(root).Where(relative => !plan.ContainsKey(relative)))
+        {
+            string file = Path.Combine(root, orphan.Replace('/', Path.DirectorySeparatorChar));
+            if (File.Exists(file))
+            {
+                File.Delete(file);
+                deleted++;
+            }
+        }
+        foreach (string target in (string[])[ArtsFolder, DataFolder])
+        {
+            string directory = Path.Combine(root, target.Replace('/', Path.DirectorySeparatorChar));
+            if (Directory.Exists(directory))
+            {
+                RemoveEmpty(directory);
+            }
+        }
+        File.WriteAllLines(Path.Combine(root, FileList), plan.Keys.Order(StringComparer.OrdinalIgnoreCase));
         string aside = Path.Combine(Path.GetTempPath(), AsideFolder);
         Directory.CreateDirectory(aside);
         foreach (string file in Directory.GetFiles(staging))
         {
             File.Move(file, Path.Combine(aside, Path.GetFileName(file)), true);
         }
-        return $"[ModRoot] {root}: {deleted} files cleared, {plan.Count} written; files of the export outside Assets (reports) are in {aside}";
+        return $"[ModRoot] {root}: {plan.Count} written, {deleted} files of the last export no longer written deleted; files of the export outside Assets (reports) are in {aside}";
     }
 
     private static string Relative(string folder, string name) => folder + "/" + name;

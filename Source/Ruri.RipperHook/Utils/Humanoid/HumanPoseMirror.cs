@@ -4,15 +4,16 @@ using Ruri.RipperHook.Animation;
 namespace Ruri.RipperHook.Humanoid;
 
 /// <summary>The source game's mecanim::human::HumanPoseMirror (UnityPlayer.dll RVA 0x14db5c4, UnitySource mecanim::human::HumanPoseMirror) as a renaming of clip channels: every mirrored value is one source value times plus or minus one, read by emulating that function.
-/// The muscle order is HumanMuscles.Names; goal rotations are the mirrored rotation times a half turn, about y for the feet and about z for the hands.</summary>
+/// The muscle order is HumanMuscles.Current; goal rotations are the mirrored rotation times a half turn, about y for the feet and about z for the hands.</summary>
 public static class HumanPoseMirror
 {
     private const int CenterMuscles = 21;
-    private const int LegMuscles = 11;
     private const int ArmMuscles = 9;
     private static readonly int[] NegatedCenterMuscles = [1, 2, 4, 5, 7, 8, 10, 11, 13, 14, 16, 18, 20];
 
-    private static readonly Dictionary<string, (string Target, float Sign)> Targets = Build();
+    private static (HumanMuscles Layout, Dictionary<string, (string Target, float Sign)> Targets) _targets;
+
+    private static Dictionary<string, (string Target, float Sign)> Targets => _targets.Layout == HumanMuscles.Current ? _targets.Targets : (_targets = (HumanMuscles.Current, Build(HumanMuscles.Current))).Targets;
 
     /// <summary>Renames the sampled columns of a clip to their mirrored channels and flips their signs, after the loop blend, as mecanim::animation::EvaluateHumanPose mirrors the pose after HumanPoseAdd.</summary>
     public static void Apply(List<(string Attribute, HermiteCurve Curve)> channels, float[] values, int columnCount, int frameCount)
@@ -45,15 +46,16 @@ public static class HumanPoseMirror
         };
     }
 
-    private static Dictionary<string, (string, float)> Build()
+    private static Dictionary<string, (string, float)> Build(HumanMuscles layout)
     {
+        int legMuscles = (layout.Names.Length - CenterMuscles - 2 * ArmMuscles) / 2;
         Dictionary<string, (string, float)> targets = new(StringComparer.Ordinal);
         for (int muscle = 0; muscle < CenterMuscles; muscle++)
         {
-            targets[HumanMuscles.Names[muscle]] = (HumanMuscles.Names[muscle], Array.IndexOf(NegatedCenterMuscles, muscle) >= 0 ? -1f : 1f);
+            targets[layout.Names[muscle]] = (layout.Names[muscle], Array.IndexOf(NegatedCenterMuscles, muscle) >= 0 ? -1f : 1f);
         }
-        Swap(targets, CenterMuscles, CenterMuscles + LegMuscles, LegMuscles);
-        Swap(targets, CenterMuscles + 2 * LegMuscles, CenterMuscles + 2 * LegMuscles + ArmMuscles, ArmMuscles);
+        Swap(layout, targets, CenterMuscles, CenterMuscles + legMuscles, legMuscles);
+        Swap(layout, targets, CenterMuscles + 2 * legMuscles, CenterMuscles + 2 * legMuscles + ArmMuscles, ArmMuscles);
         foreach (string attribute in AvatarMuscleReferential.FingerAttributes("LeftHand"))
         {
             string right = "RightHand" + attribute["LeftHand".Length..];
@@ -74,12 +76,12 @@ public static class HumanPoseMirror
         return targets;
     }
 
-    private static void Swap(Dictionary<string, (string, float)> targets, int left, int right, int count)
+    private static void Swap(HumanMuscles layout, Dictionary<string, (string, float)> targets, int left, int right, int count)
     {
         for (int offset = 0; offset < count; offset++)
         {
-            targets[HumanMuscles.Names[left + offset]] = (HumanMuscles.Names[right + offset], 1f);
-            targets[HumanMuscles.Names[right + offset]] = (HumanMuscles.Names[left + offset], 1f);
+            targets[layout.Names[left + offset]] = (layout.Names[right + offset], 1f);
+            targets[layout.Names[right + offset]] = (layout.Names[left + offset], 1f);
         }
     }
 
