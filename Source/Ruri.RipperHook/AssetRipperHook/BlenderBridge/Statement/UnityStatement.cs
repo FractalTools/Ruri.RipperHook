@@ -2446,81 +2446,40 @@ public sealed partial class UnityStatement
         List<(IAnimationClip Clip, string Label)> clips = _plan.Clips is { } stated
             ? stated(_gameData).Where(static entry => entry.Key is IAnimationClip).Select(static entry => ((IAnimationClip)entry.Key, entry.Value)).ToList()
             : _gameData.GameBundle.FetchAssets().OfType<IAnimationClip>().Where(clip => IsSeedCollection(clip.Collection) && Keeps(clip)).Select(static clip => (clip, clip.Name.String)).ToList();
-        Dictionary<uint, string> names = AnimatorCurveNames(clips.Select(static entry => entry.Clip));
+        Dictionary<uint, string> names = AnimatorCurveNames();
         foreach ((IAnimationClip clip, string label) in clips)
         {
-            NameAnimatorCurves(clip, names);
+            foreach (IFloatCurve curve in clip.FloatCurves_C74)
+            {
+                if (curve.ClassID == (int)ClassIDType.Animator && HashedAttribute().Match(curve.Attribute.String) is { Success: true } hashed
+                    && names.TryGetValue(Convert.ToUInt32(hashed.Groups[1].Value, 16), out string? name))
+                {
+                    curve.Attribute = name;
+                }
+            }
             (string meta, byte[] curves) = ClipCurveBlob.Build(clip, KeyOf);
             _statement.Clips.Add(new StatementClip(KeyOf(clip), label, meta, curves, clip.Collection.Name));
         }
     }
 
-    /// <summary>The names an Animator binds a clip's own float curves by: the string tables (m_TOS) of every controller that plays one of
-    /// the clips and of every avatar and controller the selection holds. Such a curve is a value whose id is the CRC32 of its name
-    /// (UnitySource CreateBindingValueArrayConstant :6696301), and those tables are the only assets that keep the names.</summary>
-    private Dictionary<uint, string> AnimatorCurveNames(IEnumerable<IAnimationClip> clips)
+    /// <summary>The display names of Animator curves: the string tables (m_TOS) of every controller and avatar the install holds. Such a
+    /// curve is identified by its binding attribute, the CRC32 of its name (UnitySource CreateBindingValueArrayConstant :6696301); the
+    /// name only labels it, and a curve no table names keeps AssetRipper's placeholder (AnimationClipConverter.cs:510).</summary>
+    private Dictionary<uint, string> AnimatorCurveNames()
     {
-        HashSet<string> controllers = new(StringComparer.OrdinalIgnoreCase);
-        foreach (string archive in clips.Select(static clip => clip.Collection.Name).Distinct(StringComparer.OrdinalIgnoreCase))
-        {
-            if (!_map.TryGetId(archive, out int id))
-            {
-                continue;
-            }
-            foreach (int dependent in _map.Dependents(id))
-            {
-                if (dependent < _map.Count && _map.ClassIds(dependent).Contains((int)ClassIDType.AnimatorController))
-                {
-                    controllers.Add(_map.CabName(dependent));
-                }
-            }
-        }
-        IEnumerable<IUnityObjectBase> owners = controllers.Count == 0 ? [] : LoadClosure(_map, controllers, scriptedDependenciesOnly: true).GameBundle.FetchAssets();
+        string[] owners = Enumerable.Range(0, _map.Count)
+            .Where(id => _map.ClassIds(id).Contains((int)ClassIDType.AnimatorController) || _map.ClassIds(id).Contains((int)ClassIDType.Avatar))
+            .Select(_map.CabName)
+            .ToArray();
         Dictionary<uint, string> names = new();
-        foreach (IUnityObjectBase asset in _gameData.GameBundle.FetchAssets().Concat(owners))
+        foreach (IUnityObjectBase asset in ClosureReader.Read(_map, owners, scriptedDependenciesOnly: true)?.GameBundle.FetchAssets() ?? [])
         {
-            if (asset is IAnimatorController controller)
+            foreach (var pair in asset switch { IAnimatorController controller => controller.TOS, IAvatar avatar => avatar.TOS, _ => [] })
             {
-                foreach (var pair in controller.TOS)
-                {
-                    names.TryAdd(pair.Key, pair.Value.String);
-                }
-            }
-            else if (asset is IAvatar avatar)
-            {
-                foreach (var pair in avatar.TOS)
-                {
-                    names.TryAdd(pair.Key, pair.Value.String);
-                }
+                names.TryAdd(pair.Key, pair.Value.String);
             }
         }
         return names;
-    }
-
-    /// <summary>Gives every Animator curve whose id AssetRipper left as its placeholder (AnimationClipConverter.cs:510) the name
-    /// <paramref name="names"/> keeps for that id, and says which ids no table names.</summary>
-    private static void NameAnimatorCurves(IAnimationClip clip, Dictionary<uint, string> names)
-    {
-        List<string> nameless = [];
-        foreach (IFloatCurve curve in clip.FloatCurves_C74)
-        {
-            if (curve.ClassID == (int)ClassIDType.Animator && HashedAttribute().Match(curve.Attribute.String) is { Success: true } hashed)
-            {
-                if (names.TryGetValue(Convert.ToUInt32(hashed.Groups[1].Value, 16), out string? name))
-                {
-                    curve.Attribute = name;
-                }
-                else
-                {
-                    nameless.Add(curve.Attribute.String);
-                }
-            }
-        }
-        if (nameless.Count > 0)
-        {
-            AssetRipper.Import.Logging.Logger.Warning(AssetRipper.Import.Logging.LogCategory.Export,
-                $"[statement] {clip.Name}: {nameless.Count} Animator curve(s) name no entry of a controller or avatar string table: {string.Join(", ", nameless)}");
-        }
     }
 
     [GeneratedRegex("^typetree_0x([0-9A-Fa-f]{1,8})_")]
