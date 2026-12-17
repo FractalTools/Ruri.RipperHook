@@ -107,6 +107,14 @@ public static class ClipCurveBlob
             Count("pos", 3, string.Empty);
             Count("rot", 4, string.Empty);
         }
+        for (int g = 0; g < pose.Goals.Length; g++)
+        {
+            if (pose.Goals[g] is not null)
+            {
+                Count("pos", 3, AvatarMuscleReferential.GoalJoints[g]);
+                Count("rot", 4, AvatarMuscleReferential.GoalJoints[g]);
+            }
+        }
 
         float[] payload = new float[totalFloats];
         int cursor = 0;
@@ -156,6 +164,14 @@ public static class ClipCurveBlob
         {
             WritePositions(motion.Positions);
             WriteRotations(motion.Rotations);
+        }
+        foreach ((System.Numerics.Vector3[] Positions, System.Numerics.Quaternion[] Rotations)? goal in pose.Goals)
+        {
+            if (goal is { } track)
+            {
+                WritePositions(track.Positions);
+                WriteRotations(track.Rotations);
+            }
         }
 
         if (cursor != totalFloats)

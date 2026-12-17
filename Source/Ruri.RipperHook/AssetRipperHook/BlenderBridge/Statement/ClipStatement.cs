@@ -156,19 +156,21 @@ public static class ClipStatement
             note($"{clip.Name}: the avatar carries no human rig, so its muscle curves stay unsolved");
             return;
         }
-        SolvedHumanoidPose? pose = HumanoidClipGenericizer.Solve(referential, floatChannels, sampleRate, bakeXZ, bakeY, bakeOrientation);
+        SolvedHumanoidPose? pose = HumanoidClipGenericizer.Solve(referential, floatChannels, sampleRate, bakeXZ, bakeY, bakeOrientation, goals: true);
         if (pose is null)
         {
             return;
         }
         string[] consumed = floatChannels
             .Select(channel => channel.Attribute)
-            .Where(attribute => AvatarMuscleReferential.IsMuscleAttribute(attribute) || AvatarMuscleReferential.IsRootAttribute(attribute))
+            .Where(attribute => AvatarMuscleReferential.IsMuscleAttribute(attribute) || AvatarMuscleReferential.IsRootAttribute(attribute)
+                || AvatarMuscleReferential.IsGoalAttribute(attribute))
             .Distinct(StringComparer.Ordinal)
             .ToArray();
         (string solvedMeta, byte[] solvedCurves) = ClipCurveBlob.BuildSolved(pose, consumed, bakeXZ, bakeY, bakeOrientation);
         (_, List<Channel> solved) = Parse(solvedMeta, solvedCurves);
-        (_, int unmatched) = Repair(solved, paths, suffixes);
+        HashSet<string> goalJoints = new(AvatarMuscleReferential.GoalJoints, StringComparer.Ordinal);
+        (_, int unmatched) = Repair(solved.Where(channel => !goalJoints.Contains(channel.Path)).ToList(), paths, suffixes);
         if (unmatched > 0)
         {
             note($"{clip.Name}: {unmatched} solved humanoid bone path(s) matched no bone of the target skeleton");

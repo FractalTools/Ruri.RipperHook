@@ -65,12 +65,11 @@ public sealed class AvatarMuscleReferential
         return head is "RootT" or "RootQ" or "MotionT" or "MotionQ";
     }
 
-    public static bool IsFootGoalAttribute(string attribute)
-    {
-        int dot = attribute.IndexOf('.');
-        ReadOnlySpan<char> head = dot < 0 ? attribute : attribute.AsSpan(0, dot);
-        return head is "LeftFootT" or "LeftFootQ" or "RightFootT" or "RightFootQ";
-    }
+    /// <summary>Unity's AvatarIKGoal order; mecanim::human::HumanGetGoalXform offsets only the first two, the feet, to the sole.</summary>
+    public static readonly BoneType[] GoalBones = [BoneType.LeftFoot, BoneType.RightFoot, BoneType.LeftHand, BoneType.RightHand];
+
+    /// <summary>The target bones that carry the goals in animator space, named and rooted as UE's mannequin pins them (IKRigAutoCharacterizer.cpp:518-524).</summary>
+    public static readonly string[] GoalJoints = ["ik_foot_root/ik_foot_l", "ik_foot_root/ik_foot_r", "ik_hand_root/ik_hand_l", "ik_hand_root/ik_hand_r"];
 
     public static bool IsGoalAttribute(string attribute)
     {
@@ -352,15 +351,15 @@ public sealed class AvatarMuscleReferential
     }
 
     /// <summary>The foot goal the clip stores, as the transform its ankle has in animator space: mecanim's AnimationStream::SolveIK takes the stored goal position (relative to the root, in human scale units) less the goal rotation applied to the foot bottom (the foot axes' length along x, HumanGetFootBottom), scales it by the human scale and carries it by the root; the ankle turns by the goal's frame undone by the foot axes' post rotation.</summary>
-    public (Vector3 Position, Quaternion Rotation)? FootGoal(BoneType foot, ReadOnlySpan<float> frame, in FootGoalPlan plan, Vector3 rootPosition, Quaternion rootRotation)
+    public (Vector3 Position, Quaternion Rotation)? Goal(int goal, ReadOnlySpan<float> frame, in GoalPlan plan, Vector3 rootPosition, Quaternion rootRotation)
     {
-        if (!plan.IsBound || _bones[(int)foot] is not { } bone)
+        if (!plan.IsBound || _bones[(int)GoalBones[goal]] is not { } bone)
         {
             return null;
         }
         Vector3 goalT = new(frame[plan.Tx], frame[plan.Ty], frame[plan.Tz]);
         Quaternion goalQ = Quaternion.Normalize(new Quaternion(frame[plan.Qx], frame[plan.Qy], frame[plan.Qz], frame[plan.Qw]));
-        Vector3 ankle = goalT - Vector3.Transform(new Vector3(bone.Length, 0f, 0f), goalQ);
+        Vector3 ankle = goal < 2 ? goalT - Vector3.Transform(new Vector3(bone.Length, 0f, 0f), goalQ) : goalT;
         Quaternion frameQ = Quaternion.Normalize(rootRotation * goalQ);
         return (Vector3.Transform(ankle * _humanScale, rootRotation) + rootPosition, Quaternion.Normalize(frameQ * Quaternion.Inverse(bone.PostQ)));
     }
