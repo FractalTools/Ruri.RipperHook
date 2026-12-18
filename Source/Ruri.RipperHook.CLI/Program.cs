@@ -86,9 +86,10 @@ internal static class Program
         bool cabSelects = opts.CabMapPath is { Length: > 0 }
             && (opts.Names.Length > 0 || opts.LoadTypes.Length > 0 || opts.ExportSceneMap is not null);
         bool vfsSelects = opts.DumpVfsPath is { Length: > 0 } && (opts.Names.Length > 0 || opts.VfsTypes.Length > 0);
-        if (!cabSelects && !vfsSelects && !opts.Hooks.Contains("AssemblyOnlyExporter", StringComparer.Ordinal))
+        bool fileSelects = opts.Names.Length > 0 && opts.LoadPaths.Length > 0 && Array.TrueForAll(opts.LoadPaths, File.Exists);
+        if (!cabSelects && !vfsSelects && !fileSelects && !opts.Hooks.Contains("AssemblyOnlyExporter", StringComparer.Ordinal))
         {
-            Console.Error.WriteLine("[Ruri.CLI] a whole-install export is refused: assets export only through --cab-map with --names, --load-types or --export-scene (their CAB dependencies follow); assemblies through --hook AssemblyOnlyExporter.");
+            Console.Error.WriteLine("[Ruri.CLI] a whole-install export is refused: assets export only through --cab-map with --names, single files with --names, --load-types or --export-scene (their CAB dependencies follow); assemblies through --hook AssemblyOnlyExporter.");
             return 1;
         }
 
