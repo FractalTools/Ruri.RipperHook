@@ -1,6 +1,5 @@
 using AssetRipper.Assets.Bundles;
 using AssetRipper.SourceGenerated.Classes.ClassID_1;
-using AssetRipper.SourceGenerated.Classes.ClassID_74;
 using AssetRipper.SourceGenerated.Classes.ClassID_91;
 using Ruri.RipperHook.CabMapping;
 
@@ -15,5 +14,5 @@ public static class RuntimeControllerBindings
 
     public static Func<Bundle, IEnumerable<(IAnimatorController Controller, IGameObject Model)>>? Pairs { get; set; }
 
-    public static Func<Bundle, IEnumerable<(IAnimatorController Controller, int Layer, IAnimationClip Clip, IGameObject Model)>>? Montages { get; set; }
+    public static Func<Bundle, IEnumerable<RuntimeMontage>>? Montages { get; set; }
 }
