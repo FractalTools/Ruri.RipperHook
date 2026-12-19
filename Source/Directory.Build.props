@@ -9,6 +9,7 @@
         <DebugSymbols>true</DebugSymbols>
         <AppendTargetFrameworkToOutputPath>false</AppendTargetFrameworkToOutputPath>
         <AppendRuntimeIdentifierToOutputPath>false</AppendRuntimeIdentifierToOutputPath>
+        <AppendPlatformToOutputPath>false</AppendPlatformToOutputPath>
         <CheckForOverflowUnderflow>true</CheckForOverflowUnderflow>
 
         <!-- Every project under Source/ builds into ONE folder, because what ships IS one
