@@ -17,6 +17,8 @@ internal sealed record CliOptions
     public string? ModRootPath { get; init; }
     /// <summary>Further mod roots whose authored data the export reaches and pairs, beside the mod root it writes into.</summary>
     public string[] AuthoredRootPaths { get; init; } = [];
+    /// <summary>With the mod root, the import request the export is made for: it owns the files it wrote and nothing else (ModRootSync).</summary>
+    public string? ExportOwner { get; init; }
     public bool ListHooks { get; init; }
     public string[] Types { get; init; } = [];
     public Regex[] Names { get; init; } = [];
@@ -77,6 +79,7 @@ internal sealed class CliOptionsBinder : BinderBase<CliOptions>
     public Option<string?> Export { get; }
     public Option<string?> ModRoot { get; }
     public Option<string[]> AuthoredRoot { get; }
+    public Option<string?> ExportOwner { get; }
     public Option<bool> ListHooks { get; }
     public Option<string[]> Types { get; }
     public Option<Regex[]> Names { get; }
@@ -134,7 +137,8 @@ internal sealed class CliOptionsBinder : BinderBase<CliOptions>
             AllowMultipleArgumentsPerToken = true,
         };
         Export = new Option<string?>("--export", "Export directory.");
-        ModRoot = new Option<string?>("--mod-root", "Mod root to export into: the export is staged on the mod root's volume, mirrored into the mod's exporter-owned folders (art classes into Assets/Arts/<Class>, the rest into Assets/Data/Gameplay/<Class>; files the last export wrote and this one does not, listed in the mod root's ExportFileList.txt, are deleted) and the staging folder is removed. Replaces --export.");
+        ModRoot = new Option<string?>("--mod-root", "Mod root to export into: the export is staged on the mod root's volume, mirrored into the mod's exporter-owned folders (art classes into Assets/Arts/<Class>, the rest into Assets/Data/Gameplay/<Class>; files the owner's last export wrote and this one does not, listed in the mod root's ExportFileList/<owner>.txt, are deleted unless another owner's list names them) and the staging folder is removed. Replaces --export.");
+        ExportOwner = new Option<string?>("--export-owner", "With --mod-root, the import request the export is made for: its file list is the only one the export reads and rewrites, so an export never deletes what another request wrote.");
         AuthoredRoot = new Option<string[]>("--authored-root", "With --mod-root, another applied mod root whose authored data names exported objects (repeatable): its references are reached like the mod root's own.")
         {
             AllowMultipleArgumentsPerToken = true,
@@ -251,6 +255,7 @@ internal sealed class CliOptionsBinder : BinderBase<CliOptions>
             Load,
             Export,
             ModRoot,
+            ExportOwner,
             AuthoredRoot,
             ListHooks,
             Types,
@@ -295,6 +300,7 @@ internal sealed class CliOptionsBinder : BinderBase<CliOptions>
             ExportPath = pr.GetValueForOption(Export),
             ModRootPath = pr.GetValueForOption(ModRoot),
             AuthoredRootPaths = pr.GetValueForOption(AuthoredRoot) ?? [],
+            ExportOwner = pr.GetValueForOption(ExportOwner),
             ListHooks = pr.GetValueForOption(ListHooks),
             Types = pr.GetValueForOption(Types) ?? [],
             Names = pr.GetValueForOption(Names) ?? [],
