@@ -146,7 +146,7 @@ public static class StatementDatasets
             + "a path_0x<crc>_ placeholder that matches no bone. paths+ are the target's object hierarchy -- the "
             + "reversible strings Unity itself hashes once to bind a clip -- onto which every curve is re-anchored; "
             + "avatar is the avatar that hierarchy was built with, against which a muscle-encoded clip is solved into "
-            + "bone curves." + CommonText, Clips, cacheIdentity: SnapshotIdentity, cacheGate: Gate);
+            + "bone curves." + CommonText, Clips, cache: false);
         Datasets.Publish(AudioClipsId, DataRole.Statement, Common(),
             "Every audio clip the seeds themselves carry, one row each as the engine plays it: the channels, frequency and whole "
             + "number of samples per channel the clip's sound bank states, the duration those make (the sample count over the "
@@ -447,12 +447,40 @@ public static class StatementDatasets
 
     private static ColumnTable Clips(DataRequest request)
     {
-        Statement statement = Flatten(request);
+        CabTable map = request.Map;
+        string[] seeds = request.List(Seed);
+        string[] loose = seeds.Where(seed => ExactAnimationClipReader.IsExact(map, seed)).ToArray();
+        IEnumerable<StatementClip> clips;
+        if (loose.Length == 0)
+        {
+            clips = Flatten(request).Clips;
+        }
+        else
+        {
+            // Explicit clip rows never enter the general scene/Animator loader.
+            // Named controllers and other composite requests still have their own semantics.
+            lock (Gate)
+            {
+                List<StatementClip> selected = [];
+                foreach (string seed in loose.Distinct(StringComparer.OrdinalIgnoreCase))
+                    selected.Add(ExactAnimationClipReader.Read(map, seed, request.Cancellation));
+
+                string[] composite = seeds.Where(seed => !ExactAnimationClipReader.IsExact(map, seed)).ToArray();
+                if (composite.Length > 0)
+                {
+                    StatementOptions options = Options(request);
+                    List<StatementPlan> plans = composite.Select(seed => StatementSources.Resolve(seed, map, options)).ToList();
+                    selected.AddRange(StatementFlattener.Flatten(map, plans, options, request.Cancellation).Clips);
+                }
+                clips = selected;
+            }
+        }
+
         string[] paths = request.List(Paths);
         string avatar = request.Text(Avatar);
-        List<StatementClip> restated = new(statement.Clips.Count);
+        List<StatementClip> restated = [];
         List<string> notes = [];
-        foreach (StatementClip clip in statement.Clips)
+        foreach (StatementClip clip in clips)
         {
             restated.Add(ClipStatement.Restate(clip, paths, avatar, notes.Add));
         }
