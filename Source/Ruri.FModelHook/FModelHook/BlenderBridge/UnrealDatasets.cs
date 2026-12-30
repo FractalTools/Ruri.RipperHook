@@ -67,6 +67,7 @@ public static class UnrealDatasets
     public const string DataTableId = "unreal.datatable";
     public const string MeshGeometryId = "unreal.mesh.geometry";
     public const string MeshSkeletonId = "unreal.mesh.skeleton";
+    public const string MeshMorphsId = "unreal.mesh.morphs";
     public const string PlacementsId = "unreal.placements";
     public const string AnimationsId = "unreal.animations";
     public const string MorphTargetsId = "unreal.morphtargets";
@@ -184,6 +185,10 @@ public static class UnrealDatasets
             + "the meshes' weights index them: name, parent, the local transform it rests at in the "
             + "host's basis, and the path a clip addresses it by.",
             MeshSkeleton);
+        Datasets.Publish(MeshMorphsId, DataRole.Internal, [DataParam.Text(PackageParam)],
+            "Every morph target of every skeletal mesh in one package, per LOD, as sparse vertex deltas "
+            + "in the host's basis: mesh name, LOD index, shape name, vertex indices, position deltas and normal deltas.",
+            MeshMorphs);
         Datasets.Publish(PlacementsId, DataRole.Internal, [DataParam.Text(PackageParam)],
             "Every scene component one world or Blueprint actor places, parents before children -- and, for "
             + "a package that IS a mesh and nothing composes, that mesh at rest: its name, the row of the "
@@ -350,6 +355,62 @@ public static class UnrealDatasets
     }
 
     /// <summary>
+    /// Every morph target of every skeletal mesh in one package, per LOD, as sparse vertex deltas
+    /// in the host's basis. Populates GPU-compressed morph buffers on demand before reading each
+    /// <see cref="UMorphTarget"/> so UE5 cooked morph targets decode cleanly.
+    /// </summary>
+    private static ColumnTable MeshMorphs(DataRequest request)
+    {
+        TableBuilder table = new(MeshMorphsId, "mesh", "lod#", "name", "vertices@", "delta_positions@", "delta_normals@");
+        UnrealFileProvider provider = UnrealProviderSession.Open(request.GameRoot);
+        string package = PackageKey(provider, request.Text(PackageParam));
+        if (!provider.Files.TryGetValue(package, out GameFile? file))
+        {
+            return table.Build();
+        }
+        SourceBasis basis = UnrealBasis.Basis;
+        foreach (UObject export in provider.LoadUncached(file).GetExports())
+        {
+            if (export is not USkeletalMesh skeletalMesh || skeletalMesh.MorphTargets is not { Length: > 0 })
+            {
+                continue;
+            }
+            skeletalMesh.PopulateMorphTargetVerticesData();
+            foreach (FPackageIndex morphIndex in skeletalMesh.MorphTargets)
+            {
+                if (morphIndex.IsNull || !morphIndex.TryLoad<UMorphTarget>(out UMorphTarget? morph)
+                    || morph.MorphLODModels is not { Length: > 0 })
+                {
+                    continue;
+                }
+                for (int lod = 0; lod < morph.MorphLODModels.Length; lod++)
+                {
+                    FMorphTargetDelta[]? deltas = morph.MorphLODModels[lod]?.Vertices;
+                    if (deltas is not { Length: > 0 })
+                    {
+                        continue;
+                    }
+                    uint[] vertices = new uint[deltas.Length];
+                    Vector3[] posDeltas = new Vector3[deltas.Length];
+                    Vector3[] normDeltas = new Vector3[deltas.Length];
+                    for (int i = 0; i < deltas.Length; i++)
+                    {
+                        FMorphTargetDelta delta = deltas[i];
+                        vertices[i] = delta.SourceIdx;
+                        posDeltas[i] = basis.Position(delta.PositionDelta.X, delta.PositionDelta.Y, delta.PositionDelta.Z);
+                        normDeltas[i] = basis.Direction(delta.TangentZDelta.X, delta.TangentZDelta.Y, delta.TangentZDelta.Z);
+                    }
+                    table.Row(export.Name, lod, morph.Name,
+                        Bytes<uint>(vertices),
+                        Bytes<Vector3>(posDeltas),
+                        Bytes<Vector3>(normDeltas));
+                }
+            }
+        }
+        return table.Build();
+    }
+
+    /// <summary>
     /// Every animation sequence in one package as the curves a host plays: the sequence sampled
     /// (<see cref="UnrealClip"/>), reduced to the keys its own compression tolerance justifies
     /// (<see cref="ClipBuilder.Reduce"/>), and packed as the clip blob -- one JSON index beside
@@ -373,7 +434,7 @@ public static class UnrealDatasets
                 continue;
             }
             List<ClipBuilder.ReducedChannel> channels =
-                ClipBuilder.Reduce(sampled.SampleRate, sampled.FrameCount, sampled.Tracks, [], sampled.Tolerance);
+                ClipBuilder.Reduce(sampled.SampleRate, sampled.FrameCount, sampled.Tracks, sampled.FloatTracks, sampled.Tolerance);
             (string meta, byte[] curves) = ClipCurveBlob.Build(export.Name, sampled.SampleRate, sampled.FrameCount, channels);
             table.Row(export.Name, meta, curves, sampled.FrameCount, sampled.SampleRate);
         }

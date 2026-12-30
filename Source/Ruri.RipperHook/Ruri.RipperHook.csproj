@@ -98,10 +98,10 @@
 	     the game hooks they describe, so PureRelease leaves them unnamed along with the rest of that
 	     tree (see the Ruri.GameHook include above). Rebuild with the Ruri.Tpk project. -->
 	<ItemGroup Condition="'$(PureRelease)' != 'true'">
-		<EmbeddedResource Include="..\Ruri.GameHook\Unity\TypeTree\RuriTypeTree.tpk">
+		<EmbeddedResource Include="..\Ruri.GameHook\Unity\TypeTree\RuriTypeTree.tpk" Condition="Exists('..\Ruri.GameHook\Unity\TypeTree\RuriTypeTree.tpk')">
 			<LogicalName>RuriTypeTree.tpk</LogicalName>
 		</EmbeddedResource>
-		<EmbeddedResource Include="..\Ruri.GameHook\Unity\TypeTree\RuriIl2Cpp.tpk">
+		<EmbeddedResource Include="..\Ruri.GameHook\Unity\TypeTree\RuriIl2Cpp.tpk" Condition="Exists('..\Ruri.GameHook\Unity\TypeTree\RuriIl2Cpp.tpk')">
 			<LogicalName>RuriIl2Cpp.tpk</LogicalName>
 		</EmbeddedResource>
 		<EmbeddedResource Include="..\Ruri.GameHook\Unity\**\*.json">

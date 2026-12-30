@@ -118,6 +118,70 @@ public sealed class UnrealTitlesAttribute : Attribute
 }
 
 /// <summary>
+/// Marks a class that declares AOP hooks for ONE Unreal title. Its static methods decorated with
+/// Ruri.Hook attributes are applied when the Unreal decoder initializes.
+/// </summary>
+/// <remarks>
+/// Hooks in attributed classes are installed globally for the Unreal engine family and remain active
+/// across all Unreal mounts; every hook MUST guard on <see cref="EGame"/> (or title-specific metadata)
+/// so unrelated Unreal titles are unaffected.
+/// </remarks>
+[AttributeUsage(AttributeTargets.Class, Inherited = false)]
+public sealed class UnrealTitleHooksAttribute : Attribute
+{
+}
+
+/// <summary>
+/// Discovers and applies title-level and serialization-dialect AOP hooks compiled into this assembly.
+/// Tracks installation state tied to <see cref="Ruri.Hook.Core.HookManager"/> scope cleanup so
+/// both <see cref="UnrealEngine_Hook"/> and headless callers share one idempotent lifecycle.
+/// </summary>
+public static class UnrealTitleHooks
+{
+    private static readonly object Gate = new();
+    private static bool _applied;
+
+    public static void EnsureApplied(Ruri.Hook.Core.HookRegistry registry, bool reportBaselines = false)
+    {
+        ArgumentNullException.ThrowIfNull(registry);
+        lock (Gate)
+        {
+            if (_applied)
+            {
+                return;
+            }
+            registry.ApplyTypeHooks(typeof(UnrealSerializationDialect));
+            registry.ApplyTypeHooks(typeof(UnrealAclHooks));
+            ApplyAll(registry);
+            _applied = true;
+            Ruri.Hook.Core.HookManager.RegisterCleanup(static () =>
+            {
+                lock (Gate)
+                {
+                    _applied = false;
+                }
+            });
+            if (reportBaselines)
+            {
+                Ruri.Hook.Core.HookBaselines.Report();
+            }
+        }
+    }
+
+    public static void ApplyAll(Ruri.Hook.Core.HookRegistry registry)
+    {
+        foreach (Type type in typeof(UnrealTitleHooks).Assembly.GetTypes())
+        {
+            if (type.GetCustomAttribute<UnrealTitleHooksAttribute>() is null)
+            {
+                continue;
+            }
+            registry.ApplyTypeHooks(type);
+        }
+    }
+}
+
+/// <summary>
 /// Marks a class that publishes datasets for ONE title. It must expose
 /// <c>public static string Product</c> and <c>public static void Publish()</c>.
 /// </summary>

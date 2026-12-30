@@ -25,4 +25,13 @@
     </AssemblyAttribute>
   </ItemGroup>
 
+  <!-- Title-specific upstream baselines live in the private submodule so no title type names enter the public baseline file. -->
+  <ItemGroup Condition="'$(PureRelease)' != 'true' and Exists('..\Ruri.GameHook')">
+    <Content Include="..\Ruri.GameHook\HookBaselines.GameHook.json" Link="HookBaselines.GameHook.json" CopyToOutputDirectory="PreserveNewest" Condition="Exists('..\Ruri.GameHook\HookBaselines.GameHook.json')" />
+    <AssemblyAttribute Include="System.Reflection.AssemblyMetadataAttribute">
+      <_Parameter1>RuriHookPrivateBaselineSourcePath</_Parameter1>
+      <_Parameter2>$(MSBuildProjectDirectory)\..\Ruri.GameHook\HookBaselines.GameHook.json</_Parameter2>
+    </AssemblyAttribute>
+  </ItemGroup>
+
 </Project>

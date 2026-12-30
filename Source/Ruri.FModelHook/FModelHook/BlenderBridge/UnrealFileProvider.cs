@@ -42,13 +42,26 @@ public sealed class UnrealFileProvider : DefaultFileProvider
     public override IPackage LoadPackage(GameFile file)
     {
         ArgumentNullException.ThrowIfNull(file);
+        GameFile canonical = Canonicalize(file);
         return DataUnit.Current is { } unit
-            ? unit.Keep(this, static () => new PackageInstances()).Load(file, readAfresh, weigh, unit)
-            : LoadUncached(file);
+            ? unit.Keep(this, static () => new PackageInstances()).Load(canonical, readAfresh, weigh, unit)
+            : LoadUncached(canonical);
     }
 
     /// <summary>The package read afresh and kept by nobody, for a scan that only reads its header.</summary>
-    public IPackage LoadUncached(GameFile file) => base.LoadPackage(file);
+    public IPackage LoadUncached(GameFile file)
+    {
+        ArgumentNullException.ThrowIfNull(file);
+        return base.LoadPackage(Canonicalize(file));
+    }
+
+    /// <summary>
+    /// Resolves any <see cref="GameFile"/> (for example one obtained through an IO-store package-id
+    /// table whose mount order can lag behind patch read order) to the winning highest-read-order
+    /// entry in <see cref="AbstractFileProvider.Files"/> for the same path.
+    /// </summary>
+    private GameFile Canonicalize(GameFile file) =>
+        Files.TryGetValue(file.Path, out GameFile? winning) ? winning : file;
 
     /// <summary>
     /// What reading a package keeps for as long as the package is kept: its header and its

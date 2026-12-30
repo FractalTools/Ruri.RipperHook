@@ -17,6 +17,7 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Ruri.Hook\Ruri.Hook.csproj" />
+    <ProjectReference Include="..\Ruri.ACL\Ruri.ACL.csproj" />
     <ProjectReference Include="..\Ruri.ShaderDecompiler\Ruri.ShaderDecompiler.csproj" />
     <!-- The Ripper side of this assembly (Ripper/): the Unreal decoder every RipperHook host
          loads as a module, converting Unreal packages into Unity assets through the kernel's
@@ -34,7 +35,7 @@
        that title. It compiles HERE and not into the kernel because reading an Unreal archive is
        CUE4Parse's job and this is the only project that may reference it. Everything an
        unencrypted stock Unreal build needs lives in FModelHook/BlenderBridge instead. -->
-  <ItemGroup Condition="'$(PureRelease)' != 'true'">
+  <ItemGroup Condition="'$(PureRelease)' != 'true' and Exists('..\Ruri.GameHook\Unreal')">
     <Compile Include="..\Ruri.GameHook\Unreal\**\*.cs" Link="Ruri.GameHook\Unreal\%(RecursiveDir)%(Filename)%(Extension)" />
   </ItemGroup>
 
@@ -60,8 +61,20 @@
     <_EngineUbMetadataSeed Include="EngineUbMetadata\**\*" />
   </ItemGroup>
 
+  <ItemGroup Condition="'$(PureRelease)' != 'true' and Exists('..\Ruri.GameHook\Unreal')">
+    <_GameHookUbMetadataSeed Include="..\Ruri.GameHook\Unreal\*\EngineUbMetadata\**\*" />
+  </ItemGroup>
+
   <Target Name="CopyEngineUbMetadataIfMissing" AfterTargets="Build">
-    <Copy SourceFiles="@(_EngineUbMetadataSeed)" DestinationFiles="@(_EngineUbMetadataSeed->'$(OutputPath)EngineUbMetadata\%(RecursiveDir)%(Filename)%(Extension)')" Condition="!Exists('$(OutputPath)EngineUbMetadata\%(RecursiveDir)%(Filename)%(Extension)')" SkipUnchangedFiles="true" />
+    <ItemGroup>
+      <_EngineUbMetadataCopy Include="@(_EngineUbMetadataSeed)">
+        <Dest>$(OutputPath)EngineUbMetadata\%(RecursiveDir)%(Filename)%(Extension)</Dest>
+      </_EngineUbMetadataCopy>
+      <_EngineUbMetadataCopy Include="@(_GameHookUbMetadataSeed)">
+        <Dest>$(OutputPath)EngineUbMetadata\$([System.Text.RegularExpressions.Regex]::Replace('%(RecursiveDir)', '^[^\\/]+[\\/]EngineUbMetadata[\\/]', ''))%(Filename)%(Extension)</Dest>
+      </_EngineUbMetadataCopy>
+    </ItemGroup>
+    <Copy SourceFiles="@(_EngineUbMetadataCopy)" DestinationFiles="@(_EngineUbMetadataCopy->'%(Dest)')" Condition="!Exists('%(Dest)')" SkipUnchangedFiles="true" />
   </Target>
 
   <!-- The kernel finds this module by the declaration this build leaves beside it

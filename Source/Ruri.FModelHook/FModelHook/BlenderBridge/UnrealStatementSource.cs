@@ -66,8 +66,7 @@ public static class UnrealStatementSource
             Label = Label(packages[0]),
             Kind = StatementKind.Placements,
             Cabs = packages,
-            Flatten = requested => StatementFlattener.Merge(
-                packages.Select(package => Flatten(seed, package, Label(package), map, requested))),
+            Flatten = requested => FlattenMany(seed, packages, map, requested),
         };
     }
 
@@ -93,13 +92,213 @@ public static class UnrealStatementSource
     private sealed record LibraryEntry(DecodedMesh Geometry, IReadOnlyList<string> OwnMaterials, IReadOnlyList<string> Bones,
         List<(string Name, int Parent, Vector3 Position, Quaternion Rotation, Vector3 Scale, string Path)> Skeleton, string Key);
 
+    private static Statement FlattenMany(string seed, string[] packages, CabTable map, StatementOptions options)
+    {
+        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+        packages = packages.Select(static package => package.Trim().Replace('\\', '/')).Where(seen.Add).ToArray();
+        if (packages.Length == 1)
+        {
+            return Flatten(seed, packages[0], Label(packages[0]), map, options);
+        }
+        Statement merged = StatementFlattener.Merge(
+            packages.Select(package => Flatten(seed, package, Label(package), map, options)));
+        CoalesceSharedSkeletons(merged);
+        HashSet<string> keys = new(StringComparer.Ordinal);
+        foreach (StatementSkeleton skeleton in merged.Skeletons)
+        {
+            if (!keys.Add(skeleton.Key))
+            {
+                throw new InvalidDataException($"[Unreal] Duplicate skeleton '{skeleton.Key}' in seed '{seed}'.");
+            }
+        }
+        foreach (string key in merged.Nodes.Select(node => node.Skeleton).Concat(merged.Meshes.Select(mesh => mesh.Skeleton)))
+        {
+            if (key.Length > 0 && !keys.Contains(key))
+            {
+                throw new InvalidDataException($"[Unreal] Missing skeleton '{key}' in seed '{seed}'.");
+            }
+        }
+        return merged;
+    }
+
+    private readonly record struct RigBone(string? Parent, string Path);
+
+    // UnrealRig emits parent-first indices. A repeated name or path makes the binding ambiguous.
+    private static Dictionary<string, RigBone>? IndexBones(StatementSkeleton skeleton)
+    {
+        Dictionary<string, RigBone> bones = new(StringComparer.OrdinalIgnoreCase);
+        HashSet<string> paths = new(StringComparer.Ordinal);
+        for (int i = 0; i < skeleton.Bones.Count; i++)
+        {
+            StatementBone bone = skeleton.Bones[i];
+            if (bone.Index != i || bone.Parent < -1 || bone.Parent >= i || string.IsNullOrWhiteSpace(bone.Name)
+                || string.IsNullOrEmpty(bone.Path) || !paths.Add(bone.Path))
+            {
+                return null;
+            }
+            string? parent = bone.Parent < 0 ? null : skeleton.Bones[bone.Parent].Name;
+            if (!bones.TryAdd(bone.Name, new RigBone(parent, bone.Path)))
+            {
+                return null;
+            }
+        }
+        return bones.Count == 0 ? null : bones;
+    }
+
+    /// <summary>Bind each part to the fullest rig that preserves every named parent and root.</summary>
+    private static void CoalesceSharedSkeletons(Statement statement)
+    {
+        if (statement.Skeletons.Count <= 1)
+        {
+            return;
+        }
+        Dictionary<string, int> meshVerts = new(StringComparer.Ordinal);
+        foreach (StatementMesh mesh in statement.Meshes)
+        {
+            meshVerts[mesh.Key] = mesh.Geometry.Positions?.Length ?? 0;
+        }
+        Dictionary<string, int> skeletonWeight = new(StringComparer.Ordinal);
+        foreach (StatementNode node in statement.Nodes)
+        {
+            if (node.Skeleton.Length > 0 && meshVerts.TryGetValue(node.Mesh, out int verts))
+            {
+                skeletonWeight[node.Skeleton] = Math.Max(skeletonWeight.GetValueOrDefault(node.Skeleton), verts);
+            }
+        }
+        List<StatementSkeleton> ordered = statement.Skeletons
+            .OrderByDescending(skeleton => skeleton.Bones.Count)
+            .ThenByDescending(skeleton => skeletonWeight.GetValueOrDefault(skeleton.Key))
+            .ToList();
+
+        List<(string Key, Dictionary<string, RigBone> Bones)> masters = [];
+        Dictionary<string, (string MasterKey, Dictionary<string, string> Paths)> remaps = new(StringComparer.Ordinal);
+        foreach (StatementSkeleton candidate in ordered)
+        {
+            if (IndexBones(candidate) is not { } bones)
+            {
+                continue;
+            }
+            var master = masters.FirstOrDefault(rig => rig.Key != candidate.Key
+                && bones.All(pair => rig.Bones.TryGetValue(pair.Key, out RigBone match)
+                    && string.Equals(pair.Value.Parent, match.Parent, StringComparison.OrdinalIgnoreCase)));
+            if (master.Bones is null)
+            {
+                masters.Add((candidate.Key, bones));
+                continue;
+            }
+            Dictionary<string, string> paths = new(StringComparer.Ordinal);
+            foreach ((string name, RigBone bone) in bones)
+            {
+                string path = master.Bones[name].Path;
+                if (bone.Path != path)
+                {
+                    paths.Add(bone.Path, path);
+                }
+            }
+            remaps.Add(candidate.Key, (master.Key, paths));
+        }
+        if (remaps.Count == 0)
+        {
+            return;
+        }
+
+        // A shared mesh has one set of bone paths. Keep all its original bindings if sources disagree,
+        // even when one placement already uses a master or an incompatible rig.
+        Dictionary<string, string> sourceByMesh = new(StringComparer.Ordinal);
+        void RecordSource(string mesh, string skeleton)
+        {
+            if (mesh.Length == 0 || skeleton.Length == 0)
+            {
+                return;
+            }
+            if (sourceByMesh.TryGetValue(mesh, out string? previous) && previous != skeleton)
+            {
+                remaps.Remove(previous);
+                remaps.Remove(skeleton);
+                return;
+            }
+            sourceByMesh[mesh] = skeleton;
+        }
+        foreach (StatementNode node in statement.Nodes)
+        {
+            RecordSource(node.Mesh, node.Skeleton);
+        }
+        foreach (StatementMesh mesh in statement.Meshes)
+        {
+            RecordSource(mesh.Key, mesh.Skeleton);
+        }
+
+        HashSet<string> applied = new(StringComparer.Ordinal);
+        foreach (StatementNode node in statement.Nodes)
+        {
+            if (remaps.TryGetValue(node.Skeleton, out var target))
+            {
+                applied.Add(node.Skeleton);
+                node.Skeleton = target.MasterKey;
+            }
+        }
+        for (int i = 0; i < statement.Meshes.Count; i++)
+        {
+            StatementMesh mesh = statement.Meshes[i];
+            string source = mesh.Skeleton.Length > 0 ? mesh.Skeleton : sourceByMesh.GetValueOrDefault(mesh.Key, string.Empty);
+            if (!remaps.TryGetValue(source, out var target))
+            {
+                continue;
+            }
+            string[]? paths = null;
+            for (int j = 0; j < mesh.BonePaths.Count; j++)
+            {
+                if (target.Paths.TryGetValue(mesh.BonePaths[j], out string? path))
+                {
+                    paths ??= mesh.BonePaths.ToArray();
+                    paths[j] = path;
+                }
+            }
+            if (mesh.Skeleton != target.MasterKey || paths is not null)
+            {
+                applied.Add(source);
+                statement.Meshes[i] = new StatementMesh
+                {
+                    Key = mesh.Key,
+                    Name = mesh.Name,
+                    Geometry = mesh.Geometry,
+                    BonePaths = paths ?? mesh.BonePaths,
+                    Skeleton = target.MasterKey,
+                    Lod = mesh.Lod,
+                    Baked = mesh.Baked,
+                };
+            }
+        }
+        statement.Skeletons.RemoveAll(skeleton => applied.Contains(skeleton.Key));
+    }
+
     private static Statement Flatten(string seed, string package, string label, CabTable map, StatementOptions options)
     {
         Statement statement = new();
+        (_, ColumnTable clips) = Datasets.Table(UnrealDatasets.AnimationsId, [UnrealDatasets.PackageParam, package], default, map);
+        if (clips.RowCount > 0)
+        {
+            Column clipName = clips["name"];
+            Column clipMeta = clips["meta"];
+            Column clipCurves = clips["curves"];
+            for (int row = 0; row < clips.RowCount; row++)
+            {
+                string nameText = clipName.Text(row);
+                statement.Clips.Add(new StatementClip(
+                    package + "|" + nameText,
+                    nameText,
+                    clipMeta.Text(row),
+                    clipCurves.Bytes(row).ToArray(),
+                    package));
+            }
+        }
         (_, ColumnTable rows) = Datasets.Table(UnrealDatasets.PlacementsId, [UnrealDatasets.PackageParam, package], default, map);
         if (rows.RowCount == 0)
         {
-            statement.Note(seed, "package places nothing", 0, package);
+            if (statement.Clips.Count == 0)
+            {
+                statement.Note(seed, "package places nothing", 0, package);
+            }
             return statement;
         }
         TextureRoles roles = TextureRoles.Load(options.RoleLayers);
@@ -336,6 +535,30 @@ public static class UnrealStatementSource
             {
                 Key = key, Name = export, Geometry = decoded, BonePaths = bonePaths, Lod = chosenLevel,
             });
+            if (bones.Count > 0)
+            {
+                (_, ColumnTable morphRows) = Datasets.Table(UnrealDatasets.MeshMorphsId, [UnrealDatasets.PackageParam, path], default, map);
+                if (morphRows.RowCount > 0)
+                {
+                    Column morphMesh = morphRows["mesh"];
+                    Column morphLod = morphRows["lod"];
+                    Column morphName = morphRows["name"];
+                    Column morphVertices = morphRows["vertices"];
+                    Column morphPos = morphRows["delta_positions"];
+                    Column morphNorm = morphRows["delta_normals"];
+                    for (int row = 0; row < morphRows.RowCount; row++)
+                    {
+                        if (morphMesh.Text(row) != export || (int)morphLod.Integer(row) != chosenLevel)
+                        {
+                            continue;
+                        }
+                        uint[] vertices = MemoryMarshal.Cast<byte, uint>(morphVertices.Bytes(row)).ToArray();
+                        float[] deltaPos = Floats(morphPos.Bytes(row));
+                        float[] deltaNorm = Floats(morphNorm.Bytes(row));
+                        statement.Morphs.Add(new StatementMorph(key, morphName.Text(row), vertices, deltaPos, deltaNorm, [], 100f, 1));
+                    }
+                }
+            }
             library[path] = new LibraryEntry(decoded, own, bones, skeleton, key);
         }
         return library;

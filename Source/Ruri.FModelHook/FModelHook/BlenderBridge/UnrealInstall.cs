@@ -77,12 +77,20 @@ public static class UnrealInstall
 
     private static bool HoldsArchives(string directory)
     {
-        foreach (string file in Directory.EnumerateFiles(directory))
+        EnumerationOptions options = new() { RecurseSubdirectories = true, IgnoreInaccessible = true };
+        try
         {
-            if (IsArchive(file))
+            foreach (string file in Directory.EnumerateFiles(directory, "*.*", options))
             {
-                return true;
+                if (IsArchive(file))
+                {
+                    return true;
+                }
             }
+        }
+        catch (Exception exception) when (exception is UnauthorizedAccessException or DirectoryNotFoundException)
+        {
+            return false;
         }
         return false;
     }

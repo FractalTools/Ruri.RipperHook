@@ -19,16 +19,40 @@ namespace Ruri.Hook.Core
     {
         private const string FileName = "HookBaselines.json";
         private const string SourcePathKey = "RuriHookBaselineSourcePath";
+        private const string PrivateFileName = "HookBaselines.GameHook.json";
+        private const string PrivateSourcePathKey = "RuriHookPrivateBaselineSourcePath";
+
+        // Pure builds omit the metadata even if a private file remains beside the assembly.
+        private static readonly bool PrivateEnabled = !string.IsNullOrWhiteSpace(SourcePath(PrivateSourcePathKey));
 
         //Configuration -> method key -> fingerprint. An unoptimized build of the same source has different IL,
         //so a baseline is only meaningful next to the configuration it was recorded from.
-        private static readonly Dictionary<string, Dictionary<string, string>> Baseline = Load();
-        private static readonly Dictionary<string, Dictionary<string, string>> Observed = new(StringComparer.Ordinal);
+        private static readonly Dictionary<string, Dictionary<string, string>> PublicBaseline = Load(FileName, SourcePathKey);
+        private static readonly Dictionary<string, Dictionary<string, string>> PrivateBaseline = PrivateEnabled
+            ? Load(PrivateFileName, PrivateSourcePathKey)
+            : new(StringComparer.Ordinal);
+        private static readonly Dictionary<string, Dictionary<string, string>> ObservedPublic = new(StringComparer.Ordinal);
+        private static readonly Dictionary<string, Dictionary<string, string>> ObservedPrivate = new(StringComparer.Ordinal);
         private static readonly SortedSet<string> Drifted = new(StringComparer.Ordinal);
         private static readonly SortedSet<string> Unbaselined = new(StringComparer.Ordinal);
 
         public static bool Recording { get; } =
             Environment.GetEnvironmentVariable("RURI_HOOK_BASELINE") is "1" or "true" or "TRUE";
+
+        static HookBaselines()
+        {
+            foreach ((string configuration, Dictionary<string, string> entries) in PrivateBaseline)
+            {
+                if (PublicBaseline.TryGetValue(configuration, out Dictionary<string, string>? shared))
+                {
+                    foreach (string key in entries.Keys.Where(shared.ContainsKey))
+                    {
+                        HookLogger.LogWarning($"Duplicate hook baseline {configuration} {key} in {FileName} and {PrivateFileName}. "
+                            + $"Using {PrivateFileName}.");
+                    }
+                }
+            }
+        }
 
         /// <summary>
         /// Compare an upstream method against its baseline. Never throws and never blocks a hook: a changed method is
@@ -44,10 +68,12 @@ namespace Ruri.Hook.Core
                 return;
             }
 
-            if (!Observed.TryGetValue(configuration, out Dictionary<string, string>? observed))
+            (bool isPrivate, string? expected) = ResolveTarget(configuration, key);
+            Dictionary<string, Dictionary<string, string>> observedStore = isPrivate ? ObservedPrivate : ObservedPublic;
+            if (!observedStore.TryGetValue(configuration, out Dictionary<string, string>? observed))
             {
                 observed = new Dictionary<string, string>(StringComparer.Ordinal);
-                Observed[configuration] = observed;
+                observedStore[configuration] = observed;
             }
             observed[key] = actual;
 
@@ -56,8 +82,7 @@ namespace Ruri.Hook.Core
                 return;
             }
 
-            if (!Baseline.TryGetValue(configuration, out Dictionary<string, string>? baseline)
-                || !baseline.TryGetValue(key, out string? expected))
+            if (expected is null)
             {
                 Unbaselined.Add($"{configuration} {key}");
                 return;
@@ -77,6 +102,21 @@ namespace Ruri.Hook.Core
                 $"Upstream rewrote {key} ({configuration}) since the hook{(hookId is null ? "" : $" '{hookId}'")} was written " +
                 $"(baseline {expected}, now {actual}). The hook replaces that method, so anything upstream added to it " +
                 $"is not happening. Read the upstream diff before trusting this run.");
+        }
+
+        private static (bool IsPrivate, string? Expected) ResolveTarget(string configuration, string key)
+        {
+            if (PrivateBaseline.TryGetValue(configuration, out Dictionary<string, string>? priv)
+                && priv.TryGetValue(key, out string? privateValue))
+            {
+                return (true, privateValue);
+            }
+            if (PublicBaseline.TryGetValue(configuration, out Dictionary<string, string>? pub)
+                && pub.TryGetValue(key, out string? publicValue))
+            {
+                return (false, publicValue);
+            }
+            return (key.Contains(".GameTypes.", StringComparison.Ordinal), null);
         }
 
         private static int reportedDrift = -1;
@@ -120,12 +160,28 @@ namespace Ruri.Hook.Core
 
         private static void Write()
         {
+            if (ObservedPublic.Count > 0)
+            {
+                WriteFile(PublicBaseline, ObservedPublic, FileName, SourcePathKey);
+            }
+            if (PrivateEnabled && ObservedPrivate.Count > 0)
+            {
+                WriteFile(PrivateBaseline, ObservedPrivate, PrivateFileName, PrivateSourcePathKey);
+            }
+        }
+
+        private static void WriteFile(
+            Dictionary<string, Dictionary<string, string>> existing,
+            Dictionary<string, Dictionary<string, string>> observed,
+            string fileName,
+            string sourcePathKey)
+        {
             Dictionary<string, Dictionary<string, string>> merged = new(StringComparer.Ordinal);
-            foreach (KeyValuePair<string, Dictionary<string, string>> configuration in Baseline)
+            foreach (KeyValuePair<string, Dictionary<string, string>> configuration in existing)
             {
                 merged[configuration.Key] = new Dictionary<string, string>(configuration.Value, StringComparer.Ordinal);
             }
-            foreach (KeyValuePair<string, Dictionary<string, string>> configuration in Observed)
+            foreach (KeyValuePair<string, Dictionary<string, string>> configuration in observed)
             {
                 if (!merged.TryGetValue(configuration.Key, out Dictionary<string, string>? target))
                 {
@@ -145,7 +201,7 @@ namespace Ruri.Hook.Core
                     static p => p.Value.OrderBy(static q => q.Key, StringComparer.Ordinal).ToDictionary(static q => q.Key, static q => q.Value)),
                 new JsonSerializerOptions { WriteIndented = true });
 
-            foreach (string path in CandidatePaths())
+            foreach (string path in CandidatePaths(fileName, sourcePathKey))
             {
                 try
                 {
@@ -159,9 +215,9 @@ namespace Ruri.Hook.Core
             }
         }
 
-        private static Dictionary<string, Dictionary<string, string>> Load()
+        private static Dictionary<string, Dictionary<string, string>> Load(string fileName, string sourcePathKey)
         {
-            foreach (string path in CandidatePaths())
+            foreach (string path in CandidatePaths(fileName, sourcePathKey))
             {
                 if (!File.Exists(path))
                 {
@@ -169,11 +225,21 @@ namespace Ruri.Hook.Core
                 }
                 try
                 {
-                    Dictionary<string, Dictionary<string, string>>? loaded =
-                        JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, string>>>(File.ReadAllText(path));
+                    Dictionary<string, Dictionary<string, string>?>? loaded =
+                        JsonSerializer.Deserialize<Dictionary<string, Dictionary<string, string>?>>(File.ReadAllText(path));
                     if (loaded is not null)
                     {
-                        return new Dictionary<string, Dictionary<string, string>>(loaded, StringComparer.Ordinal);
+                        Dictionary<string, Dictionary<string, string>> valid = new(StringComparer.Ordinal);
+                        foreach ((string configuration, Dictionary<string, string>? entries) in loaded)
+                        {
+                            if (entries is null)
+                            {
+                                HookLogger.LogWarning($"Skipping null hook baseline configuration '{configuration}' in {path}.");
+                                continue;
+                            }
+                            valid.Add(configuration, entries);
+                        }
+                        return valid;
                     }
                 }
                 catch (Exception exception)
@@ -184,14 +250,16 @@ namespace Ruri.Hook.Core
             return new Dictionary<string, Dictionary<string, string>>(StringComparer.Ordinal);
         }
 
+        private static string? SourcePath(string sourcePathKey) => typeof(HookBaselines).Assembly
+            .GetCustomAttributes<AssemblyMetadataAttribute>()
+            .FirstOrDefault(attribute => attribute.Key == sourcePathKey)?.Value;
+
         /// <summary>
         /// The file in the source tree when building from it, and the copy beside the assembly otherwise.
         /// </summary>
-        private static IEnumerable<string> CandidatePaths()
+        private static IEnumerable<string> CandidatePaths(string fileName, string sourcePathKey)
         {
-            string? sourcePath = typeof(HookBaselines).Assembly
-                .GetCustomAttributes<AssemblyMetadataAttribute>()
-                .FirstOrDefault(attribute => attribute.Key == SourcePathKey)?.Value;
+            string? sourcePath = SourcePath(sourcePathKey);
             if (!string.IsNullOrEmpty(sourcePath) && Directory.Exists(Path.GetDirectoryName(sourcePath)))
             {
                 yield return sourcePath;
@@ -200,7 +268,7 @@ namespace Ruri.Hook.Core
             string? directory = Path.GetDirectoryName(typeof(HookBaselines).Assembly.Location);
             if (!string.IsNullOrEmpty(directory))
             {
-                yield return Path.Combine(directory, FileName);
+                yield return Path.Combine(directory, fileName);
             }
         }
     }

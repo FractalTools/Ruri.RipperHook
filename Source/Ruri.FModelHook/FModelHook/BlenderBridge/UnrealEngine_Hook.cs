@@ -27,7 +27,7 @@ public partial class UnrealEngine_Hook : RipperHookCommon
         GameBundleHook.ScanIncludeFile = UnrealInstall.IsArchive;
         GameBundleHook.ScanChunkFull = UnrealArchiveScan.ScanFull;
 
-        Registry.ApplyTypeHooks(typeof(UnrealSerializationDialect));
+        UnrealTitleHooks.EnsureApplied(Registry);
         UnrealDatasets.Register();
         UnrealShaders.Register();
         UnrealStatementSource.Register();
