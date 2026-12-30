@@ -1,3 +1,4 @@
+using System.Runtime.InteropServices;
 using AssetRipper.Import.Logging;
 using CUE4Parse.Compression;
 using CUE4Parse.FileProvider;
@@ -73,14 +74,16 @@ public static class UnrealProviderSession
     /// it lands beside the reader that loads it, next to the CUE4Parse natives that already ship
     /// there, and never in a cache folder for somebody to wonder about later. Oodle is asked of
     /// those bundled natives FIRST (passing no path is what makes CUE4Parse look there), so the
-    /// common case fetches nothing at all; only a build whose natives lack the feature falls
-    /// through to the release each reader tracks.
+    /// common case fetches nothing at all; only a build whose natives lack the codec falls
+    /// through to the release each reader tracks. Whether they hold it is asked of its entry
+    /// point, not of their feature flag: that is a one-byte bool CUE4Parse reads four bytes of,
+    /// so it says yes to a codec that was never built in.
     ///
     /// The codecs option still names a folder for a machine that keeps them elsewhere. Natives
     /// bind once per process, so this runs once; a codec that cannot be had is named and the
     /// rest stay usable.
     /// </summary>
-    private static void EnsureCodecs()
+    internal static void EnsureCodecs()
     {
         if (codecsReady)
         {
@@ -91,8 +94,9 @@ public static class UnrealProviderSession
         string folder = stated.Length > 0
             ? Path.GetFullPath(stated)
             : Path.GetDirectoryName(typeof(CUE4Parse.Utils.CUE4ParseNatives).Assembly.Location) ?? AppContext.BaseDirectory;
-        LoadCodec("Oodle", () => OodleHelper.Initialize(
-            CUE4Parse.Utils.CUE4ParseNatives.IsFeatureAvailable("Oodle\0"u8) ? null : Path.Combine(folder, OodleHelper.OodleFileName)));
+        bool bundled = CUE4Parse.Utils.CUE4ParseNatives.IsInitialized
+            && NativeLibrary.TryGetExport(CUE4Parse.Utils.CUE4ParseNatives.LibraryHandle, "OodleLZ_Decompress", out _);
+        LoadCodec("Oodle", () => OodleHelper.Initialize(bundled ? null : Path.Combine(folder, OodleHelper.OodleFileName)));
         LoadCodec("zlib-ng", () => ZlibHelper.Initialize(Path.Combine(folder, ZlibHelper.DllName)));
     }
 

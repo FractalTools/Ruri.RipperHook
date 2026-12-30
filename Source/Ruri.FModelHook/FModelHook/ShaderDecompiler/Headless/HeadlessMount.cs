@@ -4,7 +4,6 @@ using System.IO;
 using System.Linq;
 using System.Net.Http;
 using System.Threading.Tasks;
-using CUE4Parse.Compression;
 using CUE4Parse.Encryption.Aes;
 using CUE4Parse.FileProvider;
 using CUE4Parse.FileProvider.Objects;
@@ -33,7 +32,7 @@ public static class HeadlessMount
         if (cfg.HasUnsupportedVersioning)
             logError("[Headless] WARNING: this game's settings carry custom version/option/map-struct overrides which the headless mount does not yet replicate. Mount may misparse — fall back to the GUI if assets fail to load.");
 
-        InitNativeCodecs(cfg, log, logError);
+        UnrealProviderSession.EnsureCodecs();
 
         var versions = new VersionContainer(cfg.UeVersion, cfg.TexturePlatform);
         var provider = new DefaultFileProvider(cfg.GameDirectory, SearchOption.AllDirectories, isCaseInsensitive: true, versions: versions);
@@ -224,29 +223,6 @@ public static class HeadlessMount
             }
         }
         return keys;
-    }
-
-    private static void InitNativeCodecs(HeadlessGameConfig cfg, Action<string> log, Action<string> logError)
-    {
-        string dataDir = Path.Combine(cfg.OutputDirectory, ".data");
-        Directory.CreateDirectory(dataDir);
-        try
-        {
-            string oodlePath = Path.Combine(dataDir, OodleHelper.OODLE_NAME_OLD);
-            if (!File.Exists(oodlePath)) oodlePath = Path.Combine(dataDir, OodleHelper.OODLE_NAME_CURRENT);
-            OodleHelper.InitializeAsync(oodlePath).GetAwaiter().GetResult();
-        }
-        catch (Exception ex) { logError($"[Headless] Oodle init failed: {ex.Message}"); }
-
-        try
-        {
-            string zlibPath = Path.Combine(dataDir, ZlibHelper.DLL_NAME);
-            if (!File.Exists(zlibPath)) ZlibHelper.DownloadDllAsync(zlibPath).GetAwaiter().GetResult();
-            ZlibHelper.InitializeAsync(zlibPath).GetAwaiter().GetResult();
-        }
-        catch (Exception ex) { logError($"[Headless] Zlib init failed: {ex.Message}"); }
-
-        log("[Headless] Native codecs initialised (Oodle + Zlib).");
     }
 
     private static bool LoadMappings(AbstractVfsFileProvider provider, HeadlessGameConfig cfg, Action<string> log, Action<string> logError)
