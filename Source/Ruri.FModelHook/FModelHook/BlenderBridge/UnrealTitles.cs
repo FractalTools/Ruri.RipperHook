@@ -1,6 +1,9 @@
 ﻿using System.Reflection;
 using AssetRipper.Import.Logging;
+using CUE4Parse.FileProvider.Vfs;
 using CUE4Parse.UE4.Versions;
+using CUE4Parse.UE4.VirtualFileSystem;
+using Ruri.Hook.Core;
 
 namespace Ruri.FModelHook.BlenderBridge;
 
@@ -19,9 +22,10 @@ public sealed record UnrealPublication(string Url, string Path);
 /// folders, the engine version, the project name -- it reads off the disk. What it cannot read
 /// is what a studio did to its own archives that the engine does not: which of CUE4Parse's
 /// per-studio container dialects they were cooked with, where that studio publishes the keys
-/// that open them, and where its reflection schema is. A title states exactly those, as data.
-/// No reading, no branch, no behaviour -- everything a stock unencrypted build needs is in this
-/// folder instead, and a title that needs nothing extra needs no row.
+/// that open them, and where its reflection schema is. A title states exactly those, as data;
+/// a cipher or a container hook no data can state is named by the row and lives beside it.
+/// Everything a stock unencrypted build needs is in this folder instead, and a title that needs
+/// nothing extra needs no row.
 ///
 /// A row claims an install by files THE BUILD ships, never by a folder a user named:
 /// <see cref="Project"/> is the project folder's own name (the folder holding
@@ -77,6 +81,24 @@ public sealed record UnrealTitle
     public int? MaterialParameterRecordBytes { get; init; }
 
     /// <summary>
+    /// The fields of frozen structures this build lays out as a LATER engine does, for a studio that
+    /// backported them. Empty for almost every build. Applied by <see cref="UnrealSerializationDialect"/>
+    /// at the one version check that decides each field, so every other check of the same structure
+    /// still answers as the build's own engine.
+    /// </summary>
+    public UnrealLayoutBackport[] LayoutBackports { get; init; } = [];
+
+    /// <summary>The cipher this build's archives are sealed with, or null for the one its <see cref="Game"/> dialect names.</summary>
+    public IAesVfsReader.CustomEncryptionDelegate? Cipher { get; init; }
+
+    /// <summary>
+    /// The class of hooks this build's containers need and no field above can state, or null for
+    /// almost every build. Live only while a build of this dialect is the one mounted
+    /// (<see cref="UnrealTitleHooks"/>), so a hook in it never asks whose archive it is reading.
+    /// </summary>
+    public Type? Hooks { get; init; }
+
+    /// <summary>
     /// Content paths this build keeps its characters under, as they read in a container path.
     /// Which folder a studio files its cast in is a fact about the build that nothing in the
     /// build states, the same kind of fact as <see cref="Markers"/> -- no character is named
@@ -108,6 +130,9 @@ public sealed record UnrealTitle
     public int Specificity => Markers.Length + (Project.Length > 0 ? 1 : 0);
 }
 
+/// <summary>One field of a frozen structure, and the later engine whose layout a studio took it from.</summary>
+public sealed record UnrealLayoutBackport(Type Structure, string Field, EGame Engine);
+
 /// <summary>
 /// Marks a class that declares Unreal titles. It must expose
 /// <c>public static IEnumerable&lt;UnrealTitle&gt; Titles()</c>.
@@ -118,67 +143,39 @@ public sealed class UnrealTitlesAttribute : Attribute
 }
 
 /// <summary>
-/// Marks a class that declares AOP hooks for ONE Unreal title. Its static methods decorated with
-/// Ruri.Hook attributes are applied when the Unreal decoder initializes.
-/// </summary>
-/// <remarks>
-/// Hooks in attributed classes are installed globally for the Unreal engine family and remain active
-/// across all Unreal mounts; every hook MUST guard on <see cref="EGame"/> (or title-specific metadata)
-/// so unrelated Unreal titles are unaffected.
-/// </remarks>
-[AttributeUsage(AttributeTargets.Class, Inherited = false)]
-public sealed class UnrealTitleHooksAttribute : Attribute
-{
-}
-
-/// <summary>
-/// Discovers and applies title-level and serialization-dialect AOP hooks compiled into this assembly.
-/// Tracks installation state tied to <see cref="Ruri.Hook.Core.HookManager"/> scope cleanup so
-/// both <see cref="UnrealEngine_Hook"/> and headless callers share one idempotent lifecycle.
+/// What reading the mounted build takes beyond stock CUE4Parse: the layouts its title states as data
+/// (<see cref="UnrealSerializationDialect"/>), the hooks its title names, and its cipher. One build is
+/// mounted at a time and only its own are live, so no title's archives are ever read through another's.
 /// </summary>
 public static class UnrealTitleHooks
 {
-    private static readonly object Gate = new();
-    private static bool _applied;
+    private const string Scope = "UnrealTitle";
 
-    public static void EnsureApplied(Ruri.Hook.Core.HookRegistry registry, bool reportBaselines = false)
+    /// <summary>Read <paramref name="provider"/> the way its dialect's title states. Called before it opens an archive.</summary>
+    public static void Enter(AbstractVfsFileProvider provider)
     {
-        ArgumentNullException.ThrowIfNull(registry);
-        lock (Gate)
+        ArgumentNullException.ThrowIfNull(provider);
+        UnrealTitle? title = UnrealTitles.All.FirstOrDefault(row => row.Game == provider.Versions.Game);
+        Leave();
+        HookInlining.ReserveDeclared();
+        HookManager.RunInScope(Scope, () =>
         {
-            if (_applied)
-            {
-                return;
-            }
+            HookRegistry registry = new();
             registry.ApplyTypeHooks(typeof(UnrealSerializationDialect));
-            registry.ApplyTypeHooks(typeof(UnrealAclHooks));
-            ApplyAll(registry);
-            _applied = true;
-            Ruri.Hook.Core.HookManager.RegisterCleanup(static () =>
+            UnrealSerializationDialect.Backport(title?.LayoutBackports ?? []);
+            if (title?.Hooks is { } hooks)
             {
-                lock (Gate)
-                {
-                    _applied = false;
-                }
-            });
-            if (reportBaselines)
-            {
-                Ruri.Hook.Core.HookBaselines.Report();
+                registry.ApplyTypeHooks(hooks);
             }
+        });
+        HookBaselines.Report();
+        if (title?.Cipher is { } cipher)
+        {
+            provider.CustomEncryption = cipher;
         }
     }
 
-    public static void ApplyAll(Ruri.Hook.Core.HookRegistry registry)
-    {
-        foreach (Type type in typeof(UnrealTitleHooks).Assembly.GetTypes())
-        {
-            if (type.GetCustomAttribute<UnrealTitleHooksAttribute>() is null)
-            {
-                continue;
-            }
-            registry.ApplyTypeHooks(type);
-        }
-    }
+    public static void Leave() => HookManager.DisposeScope(Scope);
 }
 
 /// <summary>

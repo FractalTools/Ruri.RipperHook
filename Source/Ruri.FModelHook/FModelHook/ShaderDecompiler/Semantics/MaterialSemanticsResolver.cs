@@ -269,7 +269,7 @@ public sealed class MaterialSemanticsResolver : IDisposable
 
             if (taint.Outputs.ContainsKey(BaseColorTarget))
             {
-                int score = DeferredScore(taint, materialTextures, materialBuffer);
+                int score = Score(taint, NormalTarget, BaseColorTarget, materialTextures, materialBuffer);
                 EvaluatedPass pass = new(shaderIndex, format, runtimeMetadata is not null, reading, taint, materialBuffer, IsDeferred: true, score);
                 if (score > 0)
                 {
@@ -281,7 +281,7 @@ public sealed class MaterialSemanticsResolver : IDisposable
 
             if (taint.Outputs.ContainsKey(SceneColorTarget) && taint.Outputs.Count <= 2)
             {
-                int score = ForwardScore(taint, materialTextures, materialBuffer);
+                int score = Score(taint, SceneColorTarget, SceneColorTarget, materialTextures, materialBuffer);
                 EvaluatedPass pass = new(shaderIndex, format, runtimeMetadata is not null, reading, taint, materialBuffer, IsDeferred: false, score);
                 if (bestForward is null || pass.Score > bestForward.Value.Score)
                 {
@@ -307,11 +307,12 @@ public sealed class MaterialSemanticsResolver : IDisposable
         return bindings;
     }
 
-    private static int DeferredScore(SpirvTaint taint, HashSet<int> materialTextures, int materialBuffer)
+    /// <summary>How much of the material the targets from <paramref name="first"/> to <paramref name="last"/> carry: two for each of its textures, one for its uniforms.</summary>
+    private static int Score(SpirvTaint taint, int first, int last, HashSet<int> materialTextures, int materialBuffer)
     {
         HashSet<int> textures = new();
         bool hasUniform = false;
-        for (int target = NormalTarget; target <= BaseColorTarget; target++)
+        for (int target = first; target <= last; target++)
         {
             if (!taint.Outputs.TryGetValue(target, out HashSet<SpirvTaint.Source>[]? components))
             {
@@ -329,32 +330,6 @@ public sealed class MaterialSemanticsResolver : IDisposable
                     {
                         hasUniform = true;
                     }
-                }
-            }
-        }
-        return textures.Count * 2 + (hasUniform ? 1 : 0);
-    }
-
-    private static int ForwardScore(SpirvTaint taint, HashSet<int> materialTextures, int materialBuffer)
-    {
-        if (!taint.Outputs.TryGetValue(SceneColorTarget, out HashSet<SpirvTaint.Source>[]? components))
-        {
-            return 0;
-        }
-        HashSet<int> textures = new();
-        bool hasUniform = false;
-        int limit = Math.Min(SampleWidth, components.Length);
-        for (int component = 0; component < limit; component++)
-        {
-            foreach (SpirvTaint.Source source in components[component])
-            {
-                if (source.IsTexture && materialTextures.Contains(source.Binding))
-                {
-                    textures.Add(source.Binding);
-                }
-                else if (materialBuffer >= 0 && source.IsUniform && source.Binding == materialBuffer)
-                {
-                    hasUniform = true;
                 }
             }
         }

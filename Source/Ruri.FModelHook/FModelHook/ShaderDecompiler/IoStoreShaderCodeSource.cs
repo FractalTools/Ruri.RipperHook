@@ -8,9 +8,9 @@ namespace Ruri.FModelHook.ShaderDecompiler;
 /// <summary>
 /// The shader bytecode of an IoStore shader archive. Such an archive's file is a header only:
 /// each shader is placed as an offset into a shader group, and each group is a separate chunk
-/// of the container that holds the archive (or of an earlier/base mounted container when a patch
-/// container updates the archive header without duplicating unchanged shader group chunks),
-/// compressed when its compressed size is the smaller. The header states where shaders start,
+/// found by its id in whichever mounted container holds it (a patch ships a new header without
+/// repeating the groups it left alone), compressed when its compressed size is the smaller. The
+/// header states where shaders start,
 /// not how long they are, so a shader runs to the next start in its group, or to the group's end.
 /// Groups are read and decompressed as asked for, the latest kept, since a shader map's shaders
 /// sit together in one group. The entries name each shader the way a library file would: sizes,
@@ -19,21 +19,15 @@ namespace Ruri.FModelHook.ShaderDecompiler;
 internal sealed class IoStoreShaderCodeSource : IShaderCodeSource
 {
     private readonly FIoStoreShaderCodeArchive archive;
-    private readonly IoStoreReader store;
-    private readonly IReadOnlyList<IoStoreReader>? fallbackStores;
+    private readonly IReadOnlyList<IoStoreReader> stores;
     private readonly object gate = new();
-    private IoStoreReader? lastHitStore;
     private int cachedGroupIndex = -1;
     private byte[]? cachedGroup;
 
-    public IoStoreShaderCodeSource(
-        FIoStoreShaderCodeArchive archive,
-        IoStoreReader store,
-        IReadOnlyList<IoStoreReader>? fallbackStores = null)
+    public IoStoreShaderCodeSource(FIoStoreShaderCodeArchive archive, IReadOnlyList<IoStoreReader> stores)
     {
         this.archive = archive ?? throw new ArgumentNullException(nameof(archive));
-        this.store = store ?? throw new ArgumentNullException(nameof(store));
-        this.fallbackStores = fallbackStores;
+        this.stores = stores ?? throw new ArgumentNullException(nameof(stores));
         Entries = Layout(archive);
         Length = Entries.Length == 0 ? 0 : (long)Entries[^1].Offset + Entries[^1].Size;
     }
@@ -135,43 +129,13 @@ internal sealed class IoStoreShaderCodeSource : IShaderCodeSource
             return cachedGroup;
         }
         FIoChunkId chunkId = archive.ShaderGroupIoHashes[groupIndex];
-        byte[] chunk = ReadChunk(chunkId);
+        IoStoreReader store = stores.FirstOrDefault(mounted => mounted.DoesChunkExist(chunkId))
+            ?? throw new KeyNotFoundException($"No mounted container holds shader group chunk {chunkId}.");
+        byte[] chunk = store.Read(chunkId);
         FIoStoreShaderGroupEntry group = archive.ShaderGroupEntries[groupIndex];
         cachedGroup = group.CompressedSize < group.UncompressedSize ? ShaderCodeCompression.Decompress(chunk, (int)group.UncompressedSize) : chunk;
         cachedGroupIndex = groupIndex;
         return cachedGroup;
-    }
-
-    private byte[] ReadChunk(FIoChunkId chunkId)
-    {
-        if (store.DoesChunkExist(chunkId))
-        {
-            return store.Read(chunkId);
-        }
-
-        if (lastHitStore is not null && !ReferenceEquals(lastHitStore, store) && lastHitStore.DoesChunkExist(chunkId))
-        {
-            return lastHitStore.Read(chunkId);
-        }
-
-        if (fallbackStores is not null)
-        {
-            for (int i = 0; i < fallbackStores.Count; i++)
-            {
-                IoStoreReader candidate = fallbackStores[i];
-                if (ReferenceEquals(candidate, store) || ReferenceEquals(candidate, lastHitStore))
-                {
-                    continue;
-                }
-                if (candidate.DoesChunkExist(chunkId))
-                {
-                    lastHitStore = candidate;
-                    return candidate.Read(chunkId);
-                }
-            }
-        }
-
-        throw new KeyNotFoundException($"Couldn't find shader group chunk {chunkId} in IoStore '{store.Name}' or any mounted fallback container.");
     }
 
     public void Dispose()
@@ -180,7 +144,6 @@ internal sealed class IoStoreShaderCodeSource : IShaderCodeSource
         {
             cachedGroup = null;
             cachedGroupIndex = -1;
-            lastHitStore = null;
         }
     }
 }

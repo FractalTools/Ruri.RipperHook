@@ -21,7 +21,6 @@ using Newtonsoft.Json;
 using Newtonsoft.Json.Linq;
 using Ruri.FModelHook.ShaderDecompiler;
 using Ruri.FModelHook.BlenderBridge;
-using Ruri.Hook.Core;
 using CUE4Parse.UE4.Assets.Exports.Texture;
 using CUE4Parse_Conversion.Textures;
 
@@ -29,18 +28,8 @@ namespace Ruri.FModelHook.ShaderDecompiler.Headless;
 
 public static class HeadlessMount
 {
-    private const string HeadlessDialectScopeId = "HeadlessUnrealDialects";
-
-    private static void EnsureDialectHooksApplied()
-    {
-        HookInlining.ReserveDeclared();
-        HookManager.RunInScope(HeadlessDialectScopeId, static () =>
-            UnrealTitleHooks.EnsureApplied(new HookRegistry(), reportBaselines: true));
-    }
-
     public static AbstractVfsFileProvider MountProvider(HeadlessGameConfig cfg, Action<string> log, Action<string> logError, out bool mappingsLoaded)
     {
-        EnsureDialectHooksApplied();
         if (cfg.HasUnsupportedVersioning)
             logError("[Headless] WARNING: this game's settings carry custom version/option/map-struct overrides which the headless mount does not yet replicate. Mount may misparse — fall back to the GUI if assets fail to load.");
 
@@ -49,6 +38,7 @@ public static class HeadlessMount
         var versions = new VersionContainer(cfg.UeVersion, cfg.TexturePlatform);
         var provider = new DefaultFileProvider(cfg.GameDirectory, SearchOption.AllDirectories, isCaseInsensitive: true, versions: versions);
         provider.ReadShaderMaps = true;
+        UnrealTitleHooks.Enter(provider);
         provider.Initialize();
 
         int submitted = provider.SubmitKeys(BuildKeys(cfg));

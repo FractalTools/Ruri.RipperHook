@@ -1050,7 +1050,7 @@ public static class UnrealDatasets
     /// included, so "carries a skinned renderer" alone answers yes for every ability graph a
     /// build ships; the whole set a skeletal mesh produces does not.
     /// </summary>
-    private static readonly int[] SkeletalMeshClassIds =
+    internal static readonly int[] SkeletalMeshClassIds =
         UnrealClasses.Of(SkeletalMeshClassName, null).Select(static id => (int)id).ToArray();
 
     /// <summary>
@@ -1112,7 +1112,7 @@ public static class UnrealDatasets
         new TableBuilder(CharactersAnimationsId, "anchor", "hits#", "group").Build();
 
     /// <summary>Whether the cabmap lists everything an Unreal class produces for this package -- the whole set, because any one of those ids alone is produced by half a dozen other classes.</summary>
-    private static bool Holds(CabTable map, int id, int[] produced)
+    internal static bool Holds(CabTable map, int id, int[] produced)
     {
         ReadOnlySpan<int> listed = map.ClassIds(id);
         foreach (int wanted in produced)

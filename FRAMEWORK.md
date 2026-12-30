@@ -22,12 +22,12 @@ Ruri-RipperHook 框架事实:只记与常识相反或读代码得不到的约束
 21. UE 只有一个解码器 UnrealEngine_4.0 按引擎家族认领,UE 包不转 Unity 资产而以 unreal.* 数据集直出 Blender,通用读取代码不许出现游戏名。
 22. FModelHook 模块由构建写 Modules/{程序集名}.module 自声明、Bootstrap.LoadDeclaredModules 开机加载,须自带包(CopyLocalLockFileAssemblies+RuntimeIdentifier=win-x64),System.Numerics.Tensors 必须钉到 CUE4Parse 的版本,否则解密末步 FileLoadException 被吞成"档案没开"。
 23. UE 引擎版本读 exe 里 Build.version 的 UTF-16 字面量(不读版本资源),缺失即标 unreal.engine required 并拒绝挂载;读取参数全是 unreal.settings.schema 声明的源选项,代码不认识任何选项名,必填门判已 Apply 的生效态而非输入框。
-24. 标题差异(容器方言、key/usmap 发布端点、认标题的文件标记)由 UnrealTitles 数据行声明,禁用 FModel 的端点读取器(拖进 WPF,无头下异常被吞成"没有 key")而用自带 UnrealKeyring。
+24. 标题差异(容器方言、密码 Cipher、容器钩子 Hooks、key/usmap 发布端点、认标题的文件标记)由 UnrealTitles 数据行声明,由 UnrealTitleHooks.Enter 在挂载前生效且只对当前挂载的标题有效,禁用 FModel 的端点读取器(拖进 WPF,无头下异常被吞成"没有 key")而用自带 UnrealKeyring。
 25. 工作室把引擎改到家族答不出时由标题发布同名数据集顶掉(UnrealTitleDatasets),认领必须在内核 Session.Opened 事件里,且只认领当前安装的标题发布。
 26. cabmap 的 class id 是 Unity 词汇,UE 蓝图筛选要问家族表要 SkeletalMesh 的完整产出集,不能按"带 SkinnedMeshRenderer"筛(会把技能蓝图全捞进来)。
 27. unreal.placements 只有一份父在子前的定序(UnrealSceneGraph.Collector,世界与蓝图共用);FastGeo 容器无 actor,须按 ComponentClusters[].StaticMeshComponents[] 发行,否则静默导空。
 28. 世界分区 cell 的关卡包禁止拼名,必须问 cell 自己(StreamingData.PackageName、WorldAsset、LevelStreaming.WorldAsset、FastGeoContainerPtr 依次),常驻 cell 的关卡包就是世界包所以默认必须取。
-29. cook 与引擎版本对不上只由标题以数据声明那一处回移(UnrealTitle.SkeletalMeshSectionVersion + UnrealSerializationDialect 的 IL manipulator),禁整份声明 custom version;回移字段没补时异常被 DeserializeObject 吞掉,最后在 SkeletalMeshDto 报无关的 NullReferenceException。
+29. cook 与引擎版本对不上只由标题以数据声明那一处回移(UnrealTitle.SkeletalMeshSectionVersion、LayoutBackports + UnrealSerializationDialect 的 IL manipulator),禁整份声明 custom version;回移字段没补时异常被 DeserializeObject 吞掉,最后在 SkeletalMeshDto 报无关的 NullReferenceException。
 30. 贴图 BC5 法线必须补回蓝通道,unreal.textures 并行编码前须先 WarmEncoder(fpng 静态构造非线程安全)。
 31. ACL 解码吐长度约 0.9983 的非单位四元数,须先归一化再对半球,否则静止长 clip 被读成抖动写成百万级键;曲线抽稀容差取 ACL 编码的 ErrorThreshold 乘 unreal.animation.tolerance。
 32. 材质参数按引擎声明的 kind 布局(CachedLayouts)读,EMaterialParameterType 不是 UENUM 不能从 schema 推序;语义角色只从编译后 base pass shader 经 SPIR-V 污点反推(MaterialSemanticsResolver),Blender 侧不得再按名猜图。

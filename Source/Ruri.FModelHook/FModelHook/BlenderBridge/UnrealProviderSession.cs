@@ -58,6 +58,7 @@ public static class UnrealProviderSession
             provider?.Dispose();
             provider = null;
             fingerprint = string.Empty;
+            UnrealTitleHooks.Leave();
         }
     }
 
@@ -145,6 +146,7 @@ public static class UnrealProviderSession
         mounted.ReadScriptData = false;
         mounted.ReadShaderMaps = UnrealSourceOptions.Flag(UnrealSourceOptions.ReadShaderMaps) || UnrealSourceOptions.Flag(UnrealSourceOptions.MaterialSemantics);
         mounted.ReadNaniteData = true;
+        UnrealTitleHooks.Enter(mounted);
         mounted.Initialize();
         mounted.Mount();
         List<KeyValuePair<CUE4Parse.UE4.Objects.Core.Misc.FGuid, CUE4Parse.Encryption.Aes.FAesKey>> keys = UnrealSourceOptions.AesKeys(title).ToList();

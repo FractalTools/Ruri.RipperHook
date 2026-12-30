@@ -37,7 +37,7 @@ internal sealed class ShaderMapCatalog
         ShaderMapEntry Map);
 
     private readonly AbstractFileProvider provider;
-    private readonly IoStoreReader[]? fallbackStores;
+    private readonly IoStoreReader[] stores;
     private readonly Queue<GameFile> unopened;
     private readonly List<ShaderLibrary> opened = new();
     private readonly Dictionary<string, Placement> byMapHash = new(StringComparer.OrdinalIgnoreCase);
@@ -47,9 +47,9 @@ internal sealed class ShaderMapCatalog
     private ShaderMapCatalog(AbstractFileProvider provider)
     {
         this.provider = provider;
-        fallbackStores = provider is AbstractVfsFileProvider vfs
-            ? vfs.MountedVfs.OfType<IoStoreReader>().OrderByDescending(static reader => reader.ReadOrder).ToArray()
-            : null;
+        stores = provider is AbstractVfsFileProvider vfs
+            ? [.. vfs.MountedVfs.OfType<IoStoreReader>().OrderByDescending(static reader => reader.ReadOrder)]
+            : [];
         // FileProviderDictionary.Values enumerates mounted containers in descending ReadOrder,
         // so the first entry seen for a path is the active winning patch layer.
         unopened = new Queue<GameFile>(provider.Files.Values
@@ -151,7 +151,7 @@ internal sealed class ShaderMapCatalog
         ShaderLibrary? library;
         try
         {
-            library = ShaderLibrary.Open(file, provider.Versions, fallbackStores);
+            library = ShaderLibrary.Open(file, provider.Versions, stores);
         }
         catch (Exception exception)
         {

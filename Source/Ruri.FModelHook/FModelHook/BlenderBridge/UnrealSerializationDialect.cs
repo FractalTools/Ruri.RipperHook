@@ -10,6 +10,8 @@ using Mono.Cecil;
 using Mono.Cecil.Cil;
 using MonoMod.Cil;
 using Ruri.Hook.Attributes;
+using Ruri.Hook.Core;
+using Ruri.Hook.Utils;
 
 namespace Ruri.FModelHook.BlenderBridge;
 
@@ -181,6 +183,46 @@ public static class UnrealSerializationDialect
             }
         }
         return stated.ToFrozenDictionary();
+    }
+
+    /// <summary>The readers some title states a backport for, so each is reserved before any caller is compiled.</summary>
+    [RetargetSources]
+    internal static IEnumerable<MethodBase> BackportedReaders() =>
+        UnrealTitles.All.SelectMany(static title => title.LayoutBackports).Select(static backport => FrozenReader(backport.Structure)).Distinct();
+
+    /// <summary>Lay the stated fields out as the engine each was taken from does.</summary>
+    internal static void Backport(UnrealLayoutBackport[] backports)
+    {
+        foreach (IGrouping<Type, UnrealLayoutBackport> structure in backports.GroupBy(static backport => backport.Structure))
+        {
+            ConstructorInfo reader = FrozenReader(structure.Key);
+            HookBaselines.Verify(reader, HookManager.CurrentScopeId);
+            ReflectionExtensions.RetargetCallCtorFunc(context => structure.All(backport => AnswerAs(context, backport)), reader);
+        }
+    }
+
+    private static ConstructorInfo FrozenReader(Type structure) =>
+        structure.GetConstructor([typeof(FMemoryImageArchive)])
+        ?? throw new InvalidOperationException($"[Unreal] {structure.Name} is not read out of a frozen image, so no layout of it can be backported.");
+
+    /// <summary>
+    /// The check that decides a field is the last one asked before the field is first stored from the
+    /// archive; a store no check precedes is the field's initializer.
+    /// </summary>
+    private static bool AnswerAs(ILContext context, UnrealLayoutBackport backport)
+    {
+        ILCursor stored = new(context);
+        while (stored.TryGotoNext(MoveType.After, instruction => instruction.MatchStfld(backport.Structure, backport.Field)))
+        {
+            ILCursor check = stored.Clone();
+            if (check.TryGotoPrev(MoveType.After, static instruction => IsCallTo(instruction, nameof(FArchive), "get_" + nameof(FArchive.Game))))
+            {
+                check.Emit(OpCodes.Pop);
+                check.Emit(OpCodes.Ldc_I4, unchecked((int)backport.Engine));
+                return true;
+            }
+        }
+        return false;
     }
 
     private static bool IsCallTo(Instruction instruction, string declaringType, string method) =>

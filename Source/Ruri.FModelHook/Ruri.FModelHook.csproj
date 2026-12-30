@@ -17,7 +17,6 @@
 
   <ItemGroup>
     <ProjectReference Include="..\Ruri.Hook\Ruri.Hook.csproj" />
-    <ProjectReference Include="..\Ruri.ACL\Ruri.ACL.csproj" />
     <ProjectReference Include="..\Ruri.ShaderDecompiler\Ruri.ShaderDecompiler.csproj" />
     <!-- The Ripper side of this assembly (Ripper/): the Unreal decoder every RipperHook host
          loads as a module, converting Unreal packages into Unity assets through the kernel's
@@ -75,6 +74,13 @@
       </_EngineUbMetadataCopy>
     </ItemGroup>
     <Copy SourceFiles="@(_EngineUbMetadataCopy)" DestinationFiles="@(_EngineUbMetadataCopy->'%(Dest)')" Condition="!Exists('%(Dest)')" SkipUnchangedFiles="true" />
+  </Target>
+
+  <!-- CUE4Parse builds its natives with CMake and prints one line when it cannot, which leaves a
+       reader that fails on every ACL clip, one asset at a time. Refused here instead, where the
+       machine that lacks CMake is; CUE4PARSE_SKIP_NATIVE is CUE4Parse's own way to go without. -->
+  <Target Name="RequireCUE4ParseNatives" AfterTargets="Build" Condition="'$(CUE4PARSE_SKIP_NATIVE)' != 'true' and '$(CUE4PARSE_SKIP_NATIVE)' != '1'">
+    <Error Condition="!Exists('$(OutputPath)CUE4Parse-Natives.dll')" Text="CUE4Parse-Natives.dll was not built, so no ACL clip can be read. Install CMake and the Visual C++ build tools." />
   </Target>
 
   <!-- The kernel finds this module by the declaration this build leaves beside it

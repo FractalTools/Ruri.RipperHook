@@ -45,8 +45,7 @@ public static class UnrealStatementSource
     /// table of this engine states as a row's payload.</summary>
     private static StatementPlan? Resolve(string seed, CabTable map, StatementOptions options)
     {
-        string named = seed.StartsWith(PackagePrefix, StringComparison.OrdinalIgnoreCase) ? seed[PackagePrefix.Length..] : seed;
-        string[] stated = named.Split(Separator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries);
+        string[] stated = Packages(seed);
         if (stated.Length == 0)
         {
             return null;
@@ -60,6 +59,7 @@ public static class UnrealStatementSource
             }
             packages[i] = package;
         }
+        packages = packages.Distinct(StringComparer.OrdinalIgnoreCase).ToArray();
         return new StatementPlan
         {
             Seed = seed,
@@ -69,6 +69,17 @@ public static class UnrealStatementSource
             Flatten = requested => FlattenMany(seed, packages, map, requested),
         };
     }
+
+    /// <summary>The packages a seed names, each once, whichever way its slashes lean.</summary>
+    internal static string[] Packages(string seed) => seed
+        .Split(Separator, StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries)
+        .Select(static part => (part.StartsWith(PackagePrefix, StringComparison.OrdinalIgnoreCase) ? part[PackagePrefix.Length..].TrimStart() : part).Replace('\\', '/'))
+        .Where(static part => part.Length > 0)
+        .Distinct(StringComparer.OrdinalIgnoreCase)
+        .ToArray();
+
+    /// <summary>The seed that loads these packages as one thing: what <see cref="Packages"/> reads back.</summary>
+    internal static string Seed(IEnumerable<string> packages) => string.Join(Separator, packages);
 
     /// <summary>The package one stated name is: itself when the map lists a package by that name,
     /// else the one package the map files under that container path; null when it is neither.</summary>
@@ -94,8 +105,6 @@ public static class UnrealStatementSource
 
     private static Statement FlattenMany(string seed, string[] packages, CabTable map, StatementOptions options)
     {
-        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
-        packages = packages.Select(static package => package.Trim().Replace('\\', '/')).Where(seen.Add).ToArray();
         if (packages.Length == 1)
         {
             return Flatten(seed, packages[0], Label(packages[0]), map, options);
