@@ -12,7 +12,8 @@
     "_DetailMask": {"role": "none"},
     "_DetailAlbedoMap": {"role": "none"},
     "_DetailNormalMap": {"role": "none"},
-    "_PackedMap": {"channels_from": {"metallic": "_PackedMapMetallic", "roughness": "_PackedMapRoughness", "occlusion": "_PackedMapOcclusion", "specular": "_PackedMapSpecular"}}
+    "_PackedMap": {"channels_from": {"metallic": "_PackedMapMetallic", "roughness": "_PackedMapRoughness", "occlusion": "_PackedMapOcclusion", "specular": "_PackedMapSpecular"}},
+    "_OpacityMap": {"channels_from": {"opacity": "_OpacityMapChannel"}}
   },
   "colors": {
     "_Color": "base_color",
@@ -28,6 +29,10 @@
     "_AlphaClip": "alpha_clip",
     "_SurfaceType": "surface_type",
     "_AlphaCutoffEnable": "alpha_clip",
-    "_AlphaCutoff": "alpha_cutoff"
+    "_AlphaCutoff": "alpha_cutoff",
+    "_OpacityScale": "opacity_scale",
+    "_OpacityColorOnly": "opacity_color_only",
+    "_DoubleSided": "surface_double_sided",
+    "_Unlit": "surface_unlit"
   }
 }

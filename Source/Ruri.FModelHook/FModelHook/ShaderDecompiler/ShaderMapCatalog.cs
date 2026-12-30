@@ -1,6 +1,8 @@
 ﻿using System.Runtime.CompilerServices;
 using CUE4Parse.FileProvider;
 using CUE4Parse.FileProvider.Objects;
+using CUE4Parse.FileProvider.Vfs;
+using CUE4Parse.UE4.IO;
 
 namespace Ruri.FModelHook.ShaderDecompiler;
 
@@ -35,16 +37,24 @@ internal sealed class ShaderMapCatalog
         ShaderMapEntry Map);
 
     private readonly AbstractFileProvider provider;
+    private readonly IoStoreReader[]? fallbackStores;
     private readonly Queue<GameFile> unopened;
     private readonly List<ShaderLibrary> opened = new();
     private readonly Dictionary<string, Placement> byMapHash = new(StringComparer.OrdinalIgnoreCase);
+    private readonly Dictionary<string, List<string>> hashesByArchive = new(StringComparer.OrdinalIgnoreCase);
     private readonly object gate = new();
 
     private ShaderMapCatalog(AbstractFileProvider provider)
     {
         this.provider = provider;
+        fallbackStores = provider is AbstractVfsFileProvider vfs
+            ? vfs.MountedVfs.OfType<IoStoreReader>().OrderByDescending(static reader => reader.ReadOrder).ToArray()
+            : null;
+        // FileProviderDictionary.Values enumerates mounted containers in descending ReadOrder,
+        // so the first entry seen for a path is the active winning patch layer.
         unopened = new Queue<GameFile>(provider.Files.Values
             .Where(static file => file.Extension.Equals(ArchiveExtension, StringComparison.OrdinalIgnoreCase))
+            .DistinctBy(static file => file.Path, StringComparer.OrdinalIgnoreCase)
             .OrderBy(static file => file.Path, StringComparer.OrdinalIgnoreCase));
     }
 
@@ -104,11 +114,9 @@ internal sealed class ShaderMapCatalog
             {
                 IndexOne(unopened.Dequeue(), log, logError);
             }
-            return byMapHash
-                .Where(pair => pair.Value.ArchiveName.Equals(archiveName, StringComparison.OrdinalIgnoreCase))
-                .OrderBy(pair => pair.Value.MapIndex)
-                .Select(pair => pair.Key)
-                .ToList();
+            return hashesByArchive.TryGetValue(archiveName, out List<string>? hashes)
+                ? new List<string>(hashes)
+                : [];
         }
     }
 
@@ -121,9 +129,8 @@ internal sealed class ShaderMapCatalog
             {
                 IndexOne(unopened.Dequeue(), log, logError);
             }
-            return byMapHash.Values.Select(placement => placement.ArchiveName)
-                .Distinct(StringComparer.OrdinalIgnoreCase)
-                .OrderBy(name => name, StringComparer.OrdinalIgnoreCase)
+            return hashesByArchive.Keys
+                .OrderBy(static name => name, StringComparer.OrdinalIgnoreCase)
                 .ToList();
         }
     }
@@ -144,7 +151,7 @@ internal sealed class ShaderMapCatalog
         ShaderLibrary? library;
         try
         {
-            library = ShaderLibrary.Open(file, provider.Versions);
+            library = ShaderLibrary.Open(file, provider.Versions, fallbackStores);
         }
         catch (Exception exception)
         {
@@ -158,11 +165,19 @@ internal sealed class ShaderMapCatalog
         }
         opened.Add(library);
         string platform = PlatformOf(file.Name);
+        string archiveName = file.NameWithoutExtension;
         int mapCount = Math.Min(library.ShaderMapEntries.Length, library.ShaderMapHashes.Count);
+        if (!hashesByArchive.TryGetValue(archiveName, out List<string>? archiveHashes))
+        {
+            archiveHashes = new List<string>(mapCount);
+            hashesByArchive[archiveName] = archiveHashes;
+        }
         for (int mapIndex = 0; mapIndex < mapCount; mapIndex++)
         {
-            byMapHash.TryAdd(library.ShaderMapHashes[mapIndex], new Placement(
-                library, file.Path, file.NameWithoutExtension, platform, mapIndex, library.ShaderMapEntries[mapIndex]));
+            string hash = library.ShaderMapHashes[mapIndex];
+            archiveHashes.Add(hash);
+            byMapHash.TryAdd(hash, new Placement(
+                library, file.Path, archiveName, platform, mapIndex, library.ShaderMapEntries[mapIndex]));
         }
         log($"[ShaderMapCatalog] '{file.Name}': {mapCount} shader map(s) over {library.ShaderCount} shader(s), platform {platform}, {library.SourceType}, tables read in {stopwatch.ElapsedMilliseconds} ms.");
     }

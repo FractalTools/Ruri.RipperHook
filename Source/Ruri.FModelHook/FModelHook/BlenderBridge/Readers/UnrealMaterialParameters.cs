@@ -41,6 +41,12 @@ internal sealed class UnrealMaterialParameters
     private const string PackedRoughnessName = "_PackedMapRoughness";
     private const string PackedOcclusionName = "_PackedMapOcclusion";
     private const string PackedSpecularName = "_PackedMapSpecular";
+    private const string OpacityMapName = "_OpacityMap";
+    private const string OpacityChannelName = "_OpacityMapChannel";
+    private const string OpacityScaleName = "_OpacityScale";
+    private const string OpacityColorOnlyName = "_OpacityColorOnly";
+    private const string DoubleSidedName = "_DoubleSided";
+    private const string UnlitName = "_Unlit";
     private const string ModeName = "_Mode";
     private const string CutoffName = "_Cutoff";
     private const string BaseColorName = "_Color";
@@ -52,9 +58,14 @@ internal sealed class UnrealMaterialParameters
     private const string EmissiveColorProperty = "MP_EmissiveColor";
     private const string MetallicProperty = "MP_Metallic";
     private const string RoughnessProperty = "MP_Roughness";
+    private const string OpacityProperty = "MP_Opacity";
+    private const string OpacityMaskProperty = "MP_OpacityMask";
     private const float ModeOpaque = 0f;
     private const float ModeCutout = 1f;
     private const float ModeFade = 2f;
+    private const float ModeTransparent = 3f;
+    private const float ModeAdditive = 4f;
+    private const float ModeModulate = 5f;
     private const string MainTextureName = "_MainTex";
     private const string NormalMapName = "_BumpMap";
     private const string MaterialPropertyEnumName = "EMaterialProperty";
@@ -97,6 +108,27 @@ internal sealed class UnrealMaterialParameters
     private static CachedLayout? LayoutFor(EGame game) =>
         CachedLayouts.GetValueOrDefault(game) ?? CachedLayouts.GetValueOrDefault((EGame)((int)game & ~EngineVariantBits));
 
+    /// <summary>
+    /// Stock Unreal <c>EMaterialProperty</c> ordinals (bits 0..32 match UE4/UE5 <c>SceneTypes.h</c>
+    /// and CUE4Parse's <see cref="EMaterialProperty"/>). Used only when the mounted game ships
+    /// tagged properties without an external enum reflection table (<c>.usmap</c>).
+    /// </summary>
+    private static readonly IReadOnlyDictionary<long, string> StockMaterialProperties = BuildStockMaterialProperties();
+
+    private static IReadOnlyDictionary<long, string> BuildStockMaterialProperties()
+    {
+        Dictionary<long, string> map = new();
+        foreach (EMaterialProperty value in Enum.GetValues<EMaterialProperty>())
+        {
+            if (value >= EMaterialProperty.MP_MAX)
+            {
+                continue;
+            }
+            map.TryAdd((long)value, value.ToString());
+        }
+        return map;
+    }
+
     private readonly UnrealFileProvider provider;
     private readonly TypeMappings? mappings;
     // The texture of a parameter is held as its OBJECT PATH, which is what the engine calls it
@@ -138,7 +170,12 @@ internal sealed class UnrealMaterialParameters
     public void ReadRoot(UMaterial root)
     {
         floats[UnrealMaterial.BlendModeName] = (float)root.BlendMode;
-        floats[UnrealMaterial.ShadingModelName] = (float)root.ShadingModel;
+        // Unreal's UMaterial CDO defaults ShadingModel to MSM_DefaultLit (1), so DefaultLit
+        // assets omit the property tag during delta serialization. CUE4Parse initializes its
+        // CLR property to default(EMaterialShadingModel) = MSM_Unlit (0), so read the tag
+        // directly with Unreal's true CDO default.
+        EMaterialShadingModel shadingModel = root.GetOrDefault(nameof(UMaterial.ShadingModel), EMaterialShadingModel.MSM_DefaultLit);
+        floats[UnrealMaterial.ShadingModelName] = (float)shadingModel;
         floats[UnrealMaterial.TwoSidedName] = root.TwoSided ? 1f : 0f;
         floats[UnrealMaterial.OpacityMaskClipValueName] = root.OpacityMaskClipValue;
         if (root.CachedExpressionData is not { } cached)
@@ -148,8 +185,11 @@ internal sealed class UnrealMaterialParameters
         ReadCached(cached.GetOrDefault<FStructFallback>(ParametersName) ?? cached, root.GetPathName());
         Constants(cached.GetOrDefault<FPackageIndex[]>(ReferencedTexturesName, []));
         ulong connected = cached.GetOrDefault<ulong>(ConnectedMaskName);
-        if (connected != 0 && mappings?.Enums.GetValueOrDefault(MaterialPropertyEnumName) is { } properties)
+        if (connected != 0)
         {
+            IReadOnlyDictionary<long, string> properties = mappings?.Enums.GetValueOrDefault(MaterialPropertyEnumName) is { Count: > 0 } mapped
+                ? mapped
+                : StockMaterialProperties;
             for (int bit = 0; bit < 64; bit++)
             {
                 if ((connected & (1UL << bit)) != 0 && properties.TryGetValue(bit, out string? property))
@@ -203,9 +243,10 @@ internal sealed class UnrealMaterialParameters
     /// <summary>
     /// The parts the compiled base pass gave each slot, stated on the material in Unity's
     /// vocabulary beside the slot's own name: the base colour, normal map and emission slots
-    /// under the Standard shader's property names, and the packed masks slot under a declared
-    /// map whose channel of metallic, roughness, occlusion and specular each rides as a float.
-    /// Where several slots feed one part, the slot feeding it with the most channels wins.
+    /// under the Standard shader's property names, the packed masks slot under a declared
+    /// map whose channel of metallic, roughness, occlusion and specular each rides as a float,
+    /// and the opacity slot under its map and channel. Where several slots feed one part, the
+    /// highest-ranked candidate wins.
     /// </summary>
     public void Apply(MaterialSemantics semantics)
     {
@@ -219,7 +260,7 @@ internal sealed class UnrealMaterialParameters
             {
                 continue;
             }
-            if (slot.IsBaseColor && (baseColor is null || slot.BaseColorChannels.Count > baseColor.BaseColorChannels.Count))
+            if (slot.IsBaseColor && (baseColor is null || OutranksBaseColor(slot, baseColor)))
             {
                 baseColor = slot;
             }
@@ -231,27 +272,110 @@ internal sealed class UnrealMaterialParameters
             {
                 emissive = slot;
             }
-            if (slot.IsPacked && (packed is null || PackedParts(slot) > PackedParts(packed)))
+            if (HasAnySinglePackedChannel(slot) && (packed is null || OutranksPacked(slot, packed)))
             {
                 packed = slot;
             }
         }
-        Alias(baseColor, MainTextureName);
+
+        int blend = (int)floats.GetValueOrDefault(UnrealMaterial.BlendModeName, 0f);
+        bool forwardEmissiveOnly = semantics.IsForward
+            && blend != (int)EBlendMode.BLEND_Modulate
+            && !keywords.Contains(BaseColorProperty)
+            && keywords.Contains(EmissiveColorProperty);
+
+        if (forwardEmissiveOnly)
+        {
+            Alias(baseColor, EmissionMapName);
+        }
+        else
+        {
+            Alias(baseColor, MainTextureName);
+        }
+
         Alias(normal, NormalMapName);
-        if (keywords.Contains(EmissiveColorProperty))
+        if (!forwardEmissiveOnly && keywords.Contains(EmissiveColorProperty))
         {
             Alias(emissive, EmissionMapName);
         }
-        if (Alias(packed, PackedMapName) && packed is not null)
+        if (packed is not null && Alias(packed, PackedMapName))
         {
             Channel(PackedMetallicName, packed.MetallicChannels);
             Channel(PackedRoughnessName, packed.RoughnessChannels);
             Channel(PackedOcclusionName, packed.OcclusionChannels);
             Channel(PackedSpecularName, packed.SpecularChannels);
         }
-        ApplyValues(semantics);
+
+        ApplyOpacitySlot(semantics, blend, baseColor);
+        ApplyValues(semantics, blend, forwardEmissiveOnly);
         keywords.Add(RolesKeyword);
     }
+
+    private void ApplyOpacitySlot(MaterialSemantics semantics, int blend, MaterialSlotSemantics? baseColor)
+    {
+        bool isMasked = blend == (int)EBlendMode.BLEND_Masked;
+        bool isTransparent = blend >= (int)EBlendMode.BLEND_Translucent;
+        if (!isMasked && !isTransparent)
+        {
+            return;
+        }
+
+        MaterialSlotSemantics? best = null;
+        string? bestPath = null;
+        int bestChannel = -1;
+        foreach (MaterialSlotSemantics slot in semantics.Slots)
+        {
+            if (SlotKey(slot) is not { } key || !textures.TryGetValue(key, out string? path) || string.IsNullOrWhiteSpace(path))
+            {
+                continue;
+            }
+            IReadOnlySet<int> channels = isMasked
+                ? slot.OpacityMaskChannels
+                : slot.OpacityChannels.Count > 0 ? slot.OpacityChannels : slot.OpacityMaskChannels;
+            if (MaterialSlotSemantics.Single(channels) is not { } channel)
+            {
+                continue;
+            }
+            if (best is null || OutranksOpacity(slot, best, baseColor))
+            {
+                best = slot;
+                bestPath = path;
+                bestChannel = channel;
+            }
+        }
+
+        if (bestPath is not null)
+        {
+            textures[OpacityMapName] = bestPath;
+            floats[OpacityChannelName] = bestChannel;
+        }
+        else
+        {
+            floats[OpacityColorOnlyName] = 1f;
+        }
+    }
+
+    private static bool OutranksOpacity(MaterialSlotSemantics candidate, MaterialSlotSemantics incumbent, MaterialSlotSemantics? baseColor)
+    {
+        bool candidateParam = candidate.ParameterName.Length > 0;
+        bool incumbentParam = incumbent.ParameterName.Length > 0;
+        if (candidateParam != incumbentParam)
+        {
+            return candidateParam;
+        }
+        bool candidateIsBase = ReferenceEquals(candidate, baseColor);
+        bool incumbentIsBase = ReferenceEquals(incumbent, baseColor);
+        if (candidateIsBase != incumbentIsBase)
+        {
+            return candidateIsBase;
+        }
+        int candidateOtherRoles = OtherRoleCount(candidate);
+        int incumbentOtherRoles = OtherRoleCount(incumbent);
+        return candidateOtherRoles < incumbentOtherRoles;
+    }
+
+    private static int OtherRoleCount(MaterialSlotSemantics slot) =>
+        (slot.IsBaseColor ? 1 : 0) + (slot.IsNormal ? 1 : 0) + (slot.IsPacked ? 1 : 0) + (slot.IsEmissive ? 1 : 0);
 
     /// <summary>
     /// The parts the material's constant buffer feeds, each field computed for this material's
@@ -264,7 +388,7 @@ internal sealed class UnrealMaterialParameters
     /// two blended constants shows is decided per pixel by the shader, and nothing here says
     /// which.
     /// </summary>
-    private void ApplyValues(MaterialSemantics semantics)
+    private void ApplyValues(MaterialSemantics semantics, int blend, bool forwardEmissiveOnly)
     {
         Dictionary<string, float[]> stated = new(StringComparer.Ordinal);
         foreach ((string floatName, float value) in floats)
@@ -279,6 +403,7 @@ internal sealed class UnrealMaterialParameters
         List<Vector4> emissives = new();
         List<float> metallics = new();
         List<float> glossinesses = new();
+        List<float> opacities = new();
         foreach (MaterialValueSemantics value in semantics.Values)
         {
             if (!value.Field.Parameters.All(stated.ContainsKey) || semantics.Evaluate(value, stated) is not { } evaluated)
@@ -301,12 +426,23 @@ internal sealed class UnrealMaterialParameters
             {
                 glossinesses.Add(1f - evaluated[roughness]);
             }
+            if (value.OpacityLane is { } opacity && opacity < evaluated.Length)
+            {
+                opacities.Add(Math.Clamp(evaluated[opacity], 0f, 1f));
+            }
         }
-        if (keywords.Contains(BaseColorProperty) && Agreed(baseColors) is { } baseColor)
+        if (Agreed(baseColors) is { } baseColor)
         {
-            colors[BaseColorName] = baseColor;
+            if (forwardEmissiveOnly)
+            {
+                colors[EmissionColorName] = baseColor;
+            }
+            else if (keywords.Contains(BaseColorProperty) || (semantics.IsForward && (blend == (int)EBlendMode.BLEND_Modulate || !keywords.Contains(EmissiveColorProperty))))
+            {
+                colors[BaseColorName] = baseColor;
+            }
         }
-        if (keywords.Contains(EmissiveColorProperty) && Agreed(emissives) is { } emissive)
+        if (!forwardEmissiveOnly && keywords.Contains(EmissiveColorProperty) && Agreed(emissives) is { } emissive)
         {
             colors[EmissionColorName] = emissive;
         }
@@ -317,6 +453,10 @@ internal sealed class UnrealMaterialParameters
         if (keywords.Contains(RoughnessProperty) && Agreed(glossinesses) is { } glossiness)
         {
             floats[GlossinessName] = glossiness;
+        }
+        if ((blend >= (int)EBlendMode.BLEND_Translucent || keywords.Contains(OpacityProperty)) && Agreed(opacities) is { } opacityScale)
+        {
+            floats[OpacityScaleName] = opacityScale;
         }
     }
 
@@ -329,8 +469,73 @@ internal sealed class UnrealMaterialParameters
 
     private static float Lane(float[] evaluated, int? lane) => lane is { } index && index < evaluated.Length ? evaluated[index] : 0f;
 
+    private static bool HasAnySinglePackedChannel(MaterialSlotSemantics slot) =>
+        MaterialSlotSemantics.Single(slot.MetallicChannels) is not null
+        || MaterialSlotSemantics.Single(slot.RoughnessChannels) is not null
+        || MaterialSlotSemantics.Single(slot.OcclusionChannels) is not null
+        || MaterialSlotSemantics.Single(slot.SpecularChannels) is not null;
+
+    private static int DistinctSinglePackedChannels(MaterialSlotSemantics slot)
+    {
+        HashSet<int> channels = new();
+        if (MaterialSlotSemantics.Single(slot.MetallicChannels) is { } m) channels.Add(m);
+        if (MaterialSlotSemantics.Single(slot.RoughnessChannels) is { } r) channels.Add(r);
+        if (MaterialSlotSemantics.Single(slot.OcclusionChannels) is { } o) channels.Add(o);
+        if (MaterialSlotSemantics.Single(slot.SpecularChannels) is { } s) channels.Add(s);
+        return channels.Count;
+    }
+
+    private static bool HasSingleMetallicOrRoughness(MaterialSlotSemantics slot) =>
+        MaterialSlotSemantics.Single(slot.MetallicChannels) is not null
+        || MaterialSlotSemantics.Single(slot.RoughnessChannels) is not null;
+
+    private static bool OutranksPacked(MaterialSlotSemantics candidate, MaterialSlotSemantics incumbent)
+    {
+        int candidateDistinct = DistinctSinglePackedChannels(candidate);
+        int incumbentDistinct = DistinctSinglePackedChannels(incumbent);
+        if (candidateDistinct != incumbentDistinct)
+        {
+            return candidateDistinct > incumbentDistinct;
+        }
+        bool candidateCore = HasSingleMetallicOrRoughness(candidate);
+        bool incumbentCore = HasSingleMetallicOrRoughness(incumbent);
+        if (candidateCore != incumbentCore)
+        {
+            return candidateCore;
+        }
+        return PackedParts(candidate) > PackedParts(incumbent);
+    }
+
     private static int PackedParts(MaterialSlotSemantics slot) =>
         (slot.MetallicChannels.Count > 0 ? 1 : 0) + (slot.RoughnessChannels.Count > 0 ? 1 : 0) + (slot.OcclusionChannels.Count > 0 ? 1 : 0) + (slot.SpecularChannels.Count > 0 ? 1 : 0);
+
+    /// <summary>
+    /// Base colour is an RGB map: more RGB channels win, then diagonal RGB mappings outrank
+    /// non-diagonal ones, then parameterized slots outrank constant textures, and on a tie a
+    /// pure colour slot outranks a four-channel mask or a slot that also drives normal/surface.
+    /// </summary>
+    private static bool OutranksBaseColor(MaterialSlotSemantics candidate, MaterialSlotSemantics incumbent)
+    {
+        int candidateRgb = candidate.BaseColorChannels.Count(static ch => ch < 3);
+        int incumbentRgb = incumbent.BaseColorChannels.Count(static ch => ch < 3);
+        if (candidateRgb != incumbentRgb)
+        {
+            return candidateRgb > incumbentRgb;
+        }
+        if (candidate.IsDiagonalBaseColor != incumbent.IsDiagonalBaseColor)
+        {
+            return candidate.IsDiagonalBaseColor;
+        }
+        bool candidateParam = candidate.ParameterName.Length > 0;
+        bool incumbentParam = incumbent.ParameterName.Length > 0;
+        if (candidateParam != incumbentParam)
+        {
+            return candidateParam;
+        }
+        bool candidatePure = !candidate.BaseColorChannels.Contains(3) && !candidate.IsNormal && !candidate.IsPacked;
+        bool incumbentPure = !incumbent.BaseColorChannels.Contains(3) && !incumbent.IsNormal && !incumbent.IsPacked;
+        return candidatePure && !incumbentPure;
+    }
 
     /// <summary>The material's own key for a slot: its parameter name, else the referenced texture it samples as a constant.</summary>
     private string? SlotKey(MaterialSlotSemantics slot)
@@ -375,12 +580,30 @@ internal sealed class UnrealMaterialParameters
         {
             return;
         }
-        int blend = (int)declared;
-        bool masked = blend == (int)EBlendMode.BLEND_Masked;
-        floats[ModeName] = blend == (int)EBlendMode.BLEND_Opaque ? ModeOpaque : masked ? ModeCutout : ModeFade;
-        if (masked && floats.TryGetValue(UnrealMaterial.OpacityMaskClipValueName, out float cutoff))
+        EBlendMode blend = (EBlendMode)(int)declared;
+        floats[ModeName] = blend switch
+        {
+            EBlendMode.BLEND_Opaque => ModeOpaque,
+            EBlendMode.BLEND_Masked => ModeCutout,
+            EBlendMode.BLEND_AlphaComposite => ModeTransparent,
+            EBlendMode.BLEND_Additive => ModeAdditive,
+            EBlendMode.BLEND_Modulate => ModeModulate,
+            _ => ModeFade,
+        };
+        if (blend == EBlendMode.BLEND_Masked && floats.TryGetValue(UnrealMaterial.OpacityMaskClipValueName, out float cutoff))
         {
             floats[CutoffName] = cutoff;
+        }
+        bool hasShadingModel = floats.TryGetValue(UnrealMaterial.ShadingModelName, out float shadingValue);
+        EMaterialShadingModel shadingModel = hasShadingModel ? (EMaterialShadingModel)(int)shadingValue : EMaterialShadingModel.MSM_DefaultLit;
+        if (floats.GetValueOrDefault(UnrealMaterial.TwoSidedName, 0f) >= 0.5f
+            || (hasShadingModel && shadingModel == EMaterialShadingModel.MSM_TwoSidedFoliage))
+        {
+            floats[DoubleSidedName] = 1f;
+        }
+        if (hasShadingModel && shadingModel == EMaterialShadingModel.MSM_Unlit)
+        {
+            floats[UnlitName] = 1f;
         }
     }
 
@@ -529,8 +752,28 @@ internal sealed class UnrealMaterialParameters
             {
                 floats[name] = scalar;
             }
+            else if (value is null && BasePropertyOverrideDefault(name) is { } defaultValue)
+            {
+                // Delta serialization omits struct properties equal to their CDO default
+                // even when bOverride_<Prop> is true; emit the UE struct default so the
+                // parent material's value does not leak through.
+                floats[name] = defaultValue;
+            }
         }
     }
+
+    /// <summary>
+    /// Unreal <c>FMaterialInstanceBasePropertyOverrides</c> struct CDO defaults for properties
+    /// that delta serialization omits when an instance overrides a parent back to the struct default.
+    /// </summary>
+    private float? BasePropertyOverrideDefault(string name) => name switch
+    {
+        UnrealMaterial.TwoSidedName => 0f,
+        UnrealMaterial.BlendModeName => Ordinal(nameof(EBlendMode), nameof(EBlendMode.BLEND_Opaque)) ?? (float)EBlendMode.BLEND_Opaque,
+        UnrealMaterial.ShadingModelName => Ordinal(nameof(EMaterialShadingModel), nameof(EMaterialShadingModel.MSM_DefaultLit)) ?? (float)EMaterialShadingModel.MSM_DefaultLit,
+        UnrealMaterial.OpacityMaskClipValueName => 0.3333f,
+        _ => null,
+    };
 
     private float? Scalar(FPropertyTag tag) => tag.Tag?.GenericValue switch
     {
@@ -542,22 +785,36 @@ internal sealed class UnrealMaterialParameters
         _ => null,
     };
 
-    /// <summary>An enum entry's ordinal in the game's reflection, from its qualified or bare name.</summary>
+    /// <summary>
+    /// An enum entry's ordinal in the game's reflection (when present), falling back to stock
+    /// engine enum definitions for tagged packages shipped without a <c>.usmap</c>, from its
+    /// qualified or bare name.
+    /// </summary>
     private float? Ordinal(string? enumName, string entry)
     {
-        if (enumName is null || mappings?.Enums.GetValueOrDefault(enumName) is not { } entries)
+        if (enumName is null)
         {
             return null;
         }
         string bare = Bare(entry);
-        foreach ((long ordinal, string name) in entries)
+        if (mappings?.Enums.GetValueOrDefault(enumName) is { Count: > 0 } entries)
         {
-            if (string.Equals(Bare(name), bare, StringComparison.Ordinal))
+            foreach ((long ordinal, string name) in entries)
             {
-                return ordinal;
+                if (string.Equals(Bare(name), bare, StringComparison.Ordinal))
+                {
+                    return ordinal;
+                }
             }
+            return null;
         }
-        return null;
+        return enumName switch
+        {
+            nameof(EBlendMode) when Enum.TryParse(bare, ignoreCase: false, out EBlendMode blendMode) => (int)blendMode,
+            nameof(EMaterialShadingModel) when Enum.TryParse(bare, ignoreCase: false, out EMaterialShadingModel shadingModel) => (int)shadingModel,
+            nameof(EMaterialProperty) when Enum.TryParse(bare, ignoreCase: false, out EMaterialProperty materialProperty) => (int)materialProperty,
+            _ => null,
+        };
     }
 
     /// <summary>An enum entry without its enum-class scope: the identifier the engine declares.</summary>

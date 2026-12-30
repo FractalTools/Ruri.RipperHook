@@ -30,7 +30,7 @@ public sealed class TextureRoles
     /// mode, or the scriptable pipelines' surface type and alpha clip -- beside a cutoff either way.</summary>
     public static readonly string[] FloatValueRoles =
         ["metallic", "roughness", "smoothness", "normal_strength", "alpha_cutoff", "blend_mode", "surface_type",
-         "alpha_clip"];
+         "alpha_clip", "opacity_scale", "opacity_color_only", "surface_double_sided", "surface_unlit"];
 
     private readonly JsonObject _rules = new();
     private readonly Dictionary<string, JsonObject> _profiles = new(StringComparer.Ordinal);

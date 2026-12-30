@@ -29,7 +29,15 @@ public class UnrealShaderParser
             return data;
         }
 
-        FShaderResourceTable srt = new();
+        FShaderResourceTable srt = new()
+        {
+            ShaderResourceViewMap = [],
+            SamplerMap = [],
+            UnorderedAccessViewMap = [],
+            ResourceTableLayoutHashes = [],
+            TextureMap = [],
+            ResourceCollectionMap = [],
+        };
         try
         {
             srt.ResourceTableBits = reader.ReadUInt32();
@@ -37,11 +45,22 @@ public class UnrealShaderParser
             srt.SamplerMap = ReadUInt32Array(reader);
             srt.UnorderedAccessViewMap = ReadUInt32Array(reader);
             srt.ResourceTableLayoutHashes = ReadUInt32Array(reader);
-            srt.TextureMap = TableCarriesTextureMap(game) ? ReadUInt32Array(reader) : [];
+
+            // Both UE4 and UE5 D3D11/D3D12 FShaderResourceTable serialize TextureMap after
+            // ResourceTableLayoutHashes; UE 5.4+ also appends ResourceCollectionMap for bindless
+            // resource collections before the bytecode container (or raytracing shader header).
+            if (!PeekAtMagic(reader) && TryReadUInt32Array(reader, out List<uint> textureMap))
+            {
+                srt.TextureMap = textureMap;
+            }
+            if (!PeekAtMagic(reader) && TryReadUInt32Array(reader, out List<uint> resourceCollectionMap))
+            {
+                srt.ResourceCollectionMap = resourceCollectionMap;
+            }
         }
         catch
         {
-            Console.WriteLine("[Debug] SRT Parse failed, falling back to scan.");
+            // Fall through to bytecode magic scan below when SRT framing is absent or non-D3D.
         }
 
         long codeStart = -1;
@@ -106,12 +125,18 @@ public class UnrealShaderParser
             };
 
             int len = (int)(data.Length - codeStart);
-            uint containerSize = BitConverter.ToUInt32(data, (int)codeStart + 24);
-
-            int nativeCodeSize = (int)containerSize;
-            if (nativeCodeSize <= 0 || nativeCodeSize > len)
+            int nativeCodeSize = len;
+            if (codeStart + 28 <= data.Length
+                && data[codeStart] == 0x44
+                && data[codeStart + 1] == 0x58
+                && data[codeStart + 2] == 0x42
+                && data[codeStart + 3] == 0x43)
             {
-                nativeCodeSize = len;
+                uint containerSize = BitConverter.ToUInt32(data, (int)codeStart + 24);
+                if (containerSize > 0 && containerSize <= (uint)len)
+                {
+                    nativeCodeSize = (int)containerSize;
+                }
             }
 
             byte[] code = new byte[nativeCodeSize];
@@ -126,11 +151,9 @@ public class UnrealShaderParser
         long fallbackOffset = -1;
         ShaderBinaryFormat fallbackArch = ShaderBinaryFormat.Unknown;
 
-        Console.WriteLine($"[Debug] Fallback Scan on {data.Length} bytes...");
         int fDxbc = FindSequence(data, [0x44, 0x58, 0x42, 0x43]);
         if (fDxbc >= 0)
         {
-            Console.WriteLine($"[Debug] Found DXBC at {fDxbc}");
             fallbackOffset = fDxbc;
             fallbackArch = ShaderBinaryFormat.Dxbc;
         }
@@ -139,7 +162,6 @@ public class UnrealShaderParser
             int fDxil = FindSequence(data, [0x44, 0x58, 0x49, 0x4C]);
             if (fDxil >= 0)
             {
-                Console.WriteLine($"[Debug] Found DXIL at {fDxil}");
                 fallbackOffset = fDxil;
                 fallbackArch = ShaderBinaryFormat.Dxil;
             }
@@ -148,13 +170,8 @@ public class UnrealShaderParser
                 int fShex = FindSequence(data, [0x53, 0x48, 0x45, 0x58]);
                 if (fShex >= 0)
                 {
-                    Console.WriteLine($"[Debug] Found SHEX at {fShex}");
                     fallbackOffset = fShex;
                     fallbackArch = ShaderBinaryFormat.Dxbc;
-                }
-                else
-                {
-                    Console.WriteLine("[Debug] No magic found.");
                 }
             }
         }
@@ -182,8 +199,11 @@ public class UnrealShaderParser
         public FShaderCodeResourceMasks? ShaderCodeResourceMasks;
         public FShaderCodeFeatures? ShaderCodeFeatures;
         public FShaderCodeName? ShaderCodeName;
+        public FShaderCodeEntryPoint? ShaderCodeEntryPoint;
         public FShaderCodeUniformBuffers? ShaderCodeUniformBuffers;
         public FShaderCodeVendorExtension? ShaderCodeVendorExtension;
+        public FShaderCodeValidationData? ShaderCodeValidationData;
+        public FShaderCodeBindless? ShaderCodeBindless;
         public bool? IsSm6Shader;
     }
 
@@ -206,12 +226,18 @@ public class UnrealShaderParser
     public struct FShaderCodeFeatures
     {
         public const byte Key = (byte)'x';
-        public byte CodeFeatures;
+        public ushort CodeFeatures;
     }
 
     public sealed class FShaderCodeName
     {
         public const byte Key = (byte)'n';
+        public string Value { get; set; } = string.Empty;
+    }
+
+    public sealed class FShaderCodeEntryPoint
+    {
+        public const byte Key = (byte)'e';
         public string Value { get; set; } = string.Empty;
     }
 
@@ -225,6 +251,18 @@ public class UnrealShaderParser
     {
         public const byte Key = (byte)'v';
         public byte[] RawData { get; set; } = Array.Empty<byte>();
+    }
+
+    public sealed class FShaderCodeValidationData
+    {
+        public const byte Key = (byte)'V';
+        public byte[] RawData { get; set; } = Array.Empty<byte>();
+    }
+
+    public struct FShaderCodeBindless
+    {
+        public const byte Key = (byte)'s';
+        public uint Value;
     }
 
     public struct FShaderCodeSm6Flag
@@ -293,54 +331,26 @@ public class UnrealShaderParser
                 {
                     metadata.ShaderCodeFeatures = new FShaderCodeFeatures
                     {
-                        CodeFeatures = reader.ReadByte()
+                        CodeFeatures = size >= 2 ? reader.ReadUInt16() : reader.ReadByte()
                     };
                 }
                 else if (key == FShaderCodeUniformBuffers.Key)
                 {
+                    if (size < sizeof(int))
+                    {
+                        stream.Position = nextPos;
+                        continue;
+                    }
                     metadata.UniformBufferNames ??= new List<string>();
                     metadata.ShaderCodeUniformBuffers ??= new FShaderCodeUniformBuffers();
 
                     int count = reader.ReadInt32();
-                    for (int i = 0; i < count; i++)
+                    for (int i = 0; i < count && nextPos - stream.Position >= sizeof(int); i++)
                     {
-                        int strLen = reader.ReadInt32();
-                        string s = string.Empty;
-                        if (strLen == 0)
+                        if (!TryReadFString(reader, nextPos, out string s))
                         {
+                            break;
                         }
-                        else if (strLen > 0)
-                        {
-                            byte[] peek = reader.ReadBytes(Math.Min(strLen * 2, (int)(stream.Length - stream.Position)));
-                            stream.Position -= peek.Length;
-
-                            if (peek.Length >= 2 && peek[1] == 0)
-                            {
-                                byte[] strBytes = reader.ReadBytes(strLen * 2);
-                                if (strLen > 1)
-                                {
-                                    s = System.Text.Encoding.Unicode.GetString(strBytes, 0, (strLen - 1) * 2);
-                                }
-                            }
-                            else
-                            {
-                                byte[] strBytes = reader.ReadBytes(strLen);
-                                if (strLen > 1)
-                                {
-                                    s = System.Text.Encoding.ASCII.GetString(strBytes, 0, strLen - 1);
-                                }
-                            }
-                        }
-                        else
-                        {
-                            int len = -strLen;
-                            byte[] strBytes = reader.ReadBytes(len);
-                            if (len > 1)
-                            {
-                                s = System.Text.Encoding.ASCII.GetString(strBytes, 0, len - 1);
-                            }
-                        }
-
                         metadata.UniformBufferNames.Add(s);
                         metadata.ShaderCodeUniformBuffers.Names.Add(s);
                     }
@@ -360,11 +370,36 @@ public class UnrealShaderParser
                         metadata.ShaderCodeName = new FShaderCodeName { Value = metadata.ShaderName };
                     }
                 }
+                else if (key == FShaderCodeEntryPoint.Key)
+                {
+                    if (TryReadFString(reader, nextPos, out string entryPoint))
+                    {
+                        metadata.ShaderCodeEntryPoint = new FShaderCodeEntryPoint { Value = entryPoint };
+                        if (string.IsNullOrEmpty(metadata.ShaderName))
+                        {
+                            metadata.ShaderName = entryPoint;
+                        }
+                    }
+                }
                 else if (key == FShaderCodeVendorExtension.Key)
                 {
                     metadata.ShaderCodeVendorExtension = new FShaderCodeVendorExtension
                     {
                         RawData = reader.ReadBytes(size)
+                    };
+                }
+                else if (key == FShaderCodeValidationData.Key)
+                {
+                    metadata.ShaderCodeValidationData = new FShaderCodeValidationData
+                    {
+                        RawData = reader.ReadBytes(size)
+                    };
+                }
+                else if (key == FShaderCodeBindless.Key && size == 4)
+                {
+                    metadata.ShaderCodeBindless = new FShaderCodeBindless
+                    {
+                        Value = reader.ReadUInt32()
                     };
                 }
                 else if (key == FShaderCodeSm6Flag.Key && size >= 1)
@@ -379,34 +414,104 @@ public class UnrealShaderParser
                 stream.Position = nextPos;
             }
         }
-        catch (Exception ex)
+        catch
         {
-            Console.WriteLine($"[Debug] Error parsing optional data: {ex.Message}");
+            // Optional data tail is malformed or truncated; keep any records already parsed.
         }
     }
 
-    /// <summary>
-    /// Whether the engine's D3D resource table carries a <c>TextureMap</c> after the base table. UE4's
-    /// <c>FD3D11ShaderResourceTable</c> and <c>FD3D12ShaderResourceTable</c> do: every texture member of a
-    /// uniform buffer -- the material's own textures among them -- is bound through it, while the base
-    /// table's SRV map holds buffer views only. UE5 binds textures through the SRV map and has no such field.
-    /// Unread, the map's bytes were skipped on the way to the bytecode and every texture binding a shader
-    /// takes through a uniform buffer was left without its name.
-    /// </summary>
-    private static bool TableCarriesTextureMap(EGame game) => game < EGame.GAME_UE5_0;
-
-    private static List<uint> ReadUInt32Array(BinaryReader reader)
+    private static bool TryReadFString(BinaryReader reader, long limit, out string value)
     {
-        int count = reader.ReadInt32();
-        if (count < 0 || count > 10000)
+        value = string.Empty;
+        Stream stream = reader.BaseStream;
+        if (limit - stream.Position < sizeof(int))
         {
-            throw new Exception("Invalid array count");
+            return false;
         }
 
-        List<uint> list = new(count);
+        int strLen = reader.ReadInt32();
+        if (strLen == 0)
+        {
+            return true;
+        }
+
+        long remaining = limit - stream.Position;
+        bool unicode = strLen < 0;
+        // Preserve legacy positive UTF-16 lengths without mistaking a one-character ASCII string for UTF-16.
+        if (strLen > 2 && strLen * 2L <= remaining)
+        {
+            byte[] peek = reader.ReadBytes(2);
+            stream.Position -= peek.Length;
+            unicode = peek.Length == 2 && peek[0] != 0 && peek[1] == 0;
+        }
+
+        long byteCount = unicode ? Math.Abs((long)strLen) * 2 : strLen;
+        if (byteCount > remaining || byteCount > int.MaxValue)
+        {
+            return false;
+        }
+        byte[] bytes = reader.ReadBytes((int)byteCount);
+        if (bytes.Length != byteCount)
+        {
+            return false;
+        }
+        var encoding = unicode ? System.Text.Encoding.Unicode : System.Text.Encoding.ASCII;
+        value = encoding.GetString(bytes, 0, bytes.Length - (unicode ? 2 : 1));
+        return true;
+    }
+
+    private static bool PeekAtMagic(BinaryReader reader)
+    {
+        Stream stream = reader.BaseStream;
+        if (stream.Length - stream.Position < 4)
+        {
+            return false;
+        }
+
+        long pos = stream.Position;
+        byte b0 = reader.ReadByte();
+        byte b1 = reader.ReadByte();
+        byte b2 = reader.ReadByte();
+        byte b3 = reader.ReadByte();
+        stream.Position = pos;
+
+        return (b0 == 0x44 && b1 == 0x58 && b2 == 0x42 && b3 == 0x43) // DXBC
+            || (b0 == 0x44 && b1 == 0x58 && b2 == 0x49 && b3 == 0x4C) // DXIL
+            || (b0 == 0x42 && b1 == 0x43 && b2 == 0xC0 && b3 == 0xDE) // LLVM bitcode
+            || (b0 == 0x53 && b1 == 0x48 && b2 == 0x45 && b3 == 0x58); // SHEX
+    }
+
+    private static bool TryReadUInt32Array(BinaryReader reader, out List<uint> list)
+    {
+        Stream stream = reader.BaseStream;
+        long start = stream.Position;
+        if (stream.Length - start < sizeof(int))
+        {
+            list = [];
+            return false;
+        }
+
+        int count = reader.ReadInt32();
+        if (count < 0 || count > 10000 || stream.Position + (long)count * sizeof(uint) > stream.Length)
+        {
+            stream.Position = start;
+            list = [];
+            return false;
+        }
+
+        list = new List<uint>(count);
         for (int i = 0; i < count; i++)
         {
             list.Add(reader.ReadUInt32());
+        }
+        return true;
+    }
+
+    private static List<uint> ReadUInt32Array(BinaryReader reader)
+    {
+        if (!TryReadUInt32Array(reader, out List<uint> list))
+        {
+            throw new Exception("Invalid array count");
         }
         return list;
     }
@@ -467,8 +572,11 @@ public class UnrealShaderParser
             FShaderCodeResourceMasks.Key => "FShaderCodeResourceMasks",
             FShaderCodeFeatures.Key => "FShaderCodeFeatures",
             FShaderCodeName.Key => "FShaderCodeName",
+            FShaderCodeEntryPoint.Key => "FShaderCodeEntryPoint",
             FShaderCodeUniformBuffers.Key => "FShaderCodeUniformBuffers",
             FShaderCodeVendorExtension.Key => "FShaderCodeVendorExtension",
+            FShaderCodeValidationData.Key => "FShaderCodeValidationData",
+            FShaderCodeBindless.Key => "FShaderCodeBindless",
             FShaderCodeSm6Flag.Key => "SM6Flag",
             _ => $"unknown('{(char)key}')"
         };
@@ -485,4 +593,5 @@ public struct FShaderResourceTable
     public List<uint> UnorderedAccessViewMap;
     public List<uint> ResourceTableLayoutHashes;
     public List<uint> TextureMap;
+    public List<uint> ResourceCollectionMap;
 }

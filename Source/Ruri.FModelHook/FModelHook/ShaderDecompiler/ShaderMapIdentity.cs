@@ -22,6 +22,7 @@ internal static class ShaderMapIdentity
 
     private sealed record Record(
         int ResourceIndex,
+        byte Frequency,
         string ShaderTypeHash,
         string ShaderTypeName,
         string VertexFactoryTypeHash,
@@ -44,15 +45,10 @@ internal static class ShaderMapIdentity
         List<Record> ordered = target.ShaderMap?.Content is FMaterialShaderMapContent content
             ? Ordered(content, Names(target.ShaderMap))
             : new List<Record>();
-        Dictionary<int, List<Record>> byResourceIndex = new();
+        Dictionary<(int ResourceIndex, byte Frequency), Record> byResourceAndFrequency = new();
         foreach (Record record in ordered)
         {
-            if (!byResourceIndex.TryGetValue(record.ResourceIndex, out List<Record>? bucket))
-            {
-                bucket = new List<Record>();
-                byResourceIndex[record.ResourceIndex] = bucket;
-            }
-            bucket.Add(record);
+            byResourceAndFrequency.TryAdd((record.ResourceIndex, record.Frequency), record);
         }
 
         ShaderLibrary library = placement.Library;
@@ -70,9 +66,8 @@ internal static class ShaderMapIdentity
             {
                 continue;
             }
-            Record? truth = byResourceIndex.TryGetValue((int)member, out List<Record>? exact) && exact.Count > 0
-                ? exact[0]
-                : member < ordered.Count ? ordered[(int)member] : null;
+            byte entryFrequency = library.ShaderEntries[shaderIndex].Frequency;
+            byResourceAndFrequency.TryGetValue(((int)member, entryFrequency), out Record? truth);
 
             result[shaderIndex] = new ShaderContainerInfo
             {
@@ -87,7 +82,7 @@ internal static class ShaderMapIdentity
                 PipelineTypeName = Named(truth?.PipelineTypeName, truth?.PipelineTypeHash, pipelineTypes.ResolveName),
                 PermutationId = truth?.PermutationId ?? -1,
                 ResourceIndex = truth?.ResourceIndex ?? (int)member,
-                Frequency = library.ShaderEntries[shaderIndex].Frequency,
+                Frequency = entryFrequency,
                 ShaderHash = library.ShaderHash(shaderIndex),
             };
         }
@@ -105,9 +100,13 @@ internal static class ShaderMapIdentity
         for (int i = 0; i < count; i++)
         {
             FShader shader = content.Shaders![i];
+            if (shader is null)
+            {
+                continue;
+            }
             string typeHash = Prefer(Hash(shader.Type), Hash(content.ShaderTypes![i]));
             string vertexFactoryHash = VertexFactory(Hash(shader.VFType));
-            result.Add(new Record(shader.ResourceIndex, typeHash, names.GetValueOrDefault(typeHash, string.Empty),
+            result.Add(new Record(shader.ResourceIndex, (byte)shader.Target.Frequency, typeHash, names.GetValueOrDefault(typeHash, string.Empty),
                 vertexFactoryHash, names.GetValueOrDefault(vertexFactoryHash, string.Empty),
                 content.ShaderPermutations![i], string.Empty, string.Empty));
         }
@@ -129,7 +128,7 @@ internal static class ShaderMapIdentity
                 }
                 string typeHash = Prefer(Hash(shader.Type), Hash(meshMap.ShaderTypes![i]));
                 string vertexFactoryHash = Prefer(VertexFactory(Hash(shader.VFType)), meshVertexFactory);
-                result.Add(new Record(shader.ResourceIndex, typeHash, names.GetValueOrDefault(typeHash, string.Empty),
+                result.Add(new Record(shader.ResourceIndex, (byte)shader.Target.Frequency, typeHash, names.GetValueOrDefault(typeHash, string.Empty),
                     vertexFactoryHash, names.GetValueOrDefault(vertexFactoryHash, string.Empty),
                     meshMap.ShaderPermutations![i], string.Empty, string.Empty));
             }
@@ -152,7 +151,7 @@ internal static class ShaderMapIdentity
                 }
                 string typeHash = Hash(shader.Type);
                 string vertexFactoryHash = VertexFactory(Hash(shader.VFType));
-                result.Add(new Record(shader.ResourceIndex, typeHash, names.GetValueOrDefault(typeHash, string.Empty),
+                result.Add(new Record(shader.ResourceIndex, (byte)shader.Target.Frequency, typeHash, names.GetValueOrDefault(typeHash, string.Empty),
                     vertexFactoryHash, names.GetValueOrDefault(vertexFactoryHash, string.Empty),
                     pipeline.PermutationIds![i], pipelineHash, names.GetValueOrDefault(pipelineHash, string.Empty)));
             }

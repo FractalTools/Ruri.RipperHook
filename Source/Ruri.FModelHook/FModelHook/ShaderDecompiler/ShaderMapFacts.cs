@@ -22,7 +22,7 @@ internal static class ShaderMapFacts
         EngineMetadata metadata = state.Metadata;
         map.ContainerByShaderIndex = ShaderMapIdentity.Of(target, map.Placement, map.PrimaryName,
             metadata.ShaderTypes, metadata.VertexFactoryTypes, metadata.PipelineTypes);
-        map.ParameterMapByShaderIndex = ParameterMaps(target, map.Members);
+        map.ParameterMapByShaderIndex = ParameterMaps(target, map.Placement.Library, map.Members);
 
         bool properties = false;
         if ((target.ShaderMap?.Content as FMaterialShaderMapContent)?.MaterialCompilationOutput?.UniformExpressionSet is { } expressions)
@@ -65,29 +65,41 @@ internal static class ShaderMapFacts
     }
 
     /// <summary>
-    /// Each shader's parameter map as the material states it, joined to the archive by the
-    /// resource index the map counts its shaders along.
+    /// Each shader's parameter map as the material states it, joined to the archive by both the
+    /// resource index and the shader frequency so entries never cross stages.
     /// </summary>
-    private static Dictionary<int, FShaderParameterMapInfo> ParameterMaps(ShaderMapTarget target, List<ShaderMapMember> members)
+    private static Dictionary<int, FShaderParameterMapInfo> ParameterMaps(
+        ShaderMapTarget target,
+        ShaderLibrary library,
+        List<ShaderMapMember> members)
     {
         Dictionary<int, FShaderParameterMapInfo> byArchiveIndex = new();
         if (target.ShaderMap?.Content is not FMaterialShaderMapContent content)
         {
             return byArchiveIndex;
         }
-        Dictionary<int, FShaderParameterMapInfo> byResourceIndex = new();
-        Collect(content.Shaders, byResourceIndex);
+        Dictionary<(int ResourceIndex, byte Frequency), FShaderParameterMapInfo> byResourceAndFrequency = new();
+        Collect(content.Shaders, byResourceAndFrequency);
         foreach (FMeshMaterialShaderMap meshMap in content.OrderedMeshShaderMaps ?? [])
         {
-            Collect(meshMap?.Shaders, byResourceIndex);
+            Collect(meshMap?.Shaders, byResourceAndFrequency);
         }
-        if (byResourceIndex.Count == 0)
+        foreach (FShaderPipeline pipeline in content.ShaderPipelines ?? [])
+        {
+            Collect(pipeline?.Shaders, byResourceAndFrequency);
+        }
+        if (byResourceAndFrequency.Count == 0)
         {
             return byArchiveIndex;
         }
         foreach (ShaderMapMember member in members)
         {
-            if (byResourceIndex.TryGetValue(member.RelativeIndex, out FShaderParameterMapInfo? parameterMap))
+            if (member.ArchiveShaderIndex < 0 || member.ArchiveShaderIndex >= library.ShaderEntries.Length)
+            {
+                continue;
+            }
+            byte frequency = library.ShaderEntries[member.ArchiveShaderIndex].Frequency;
+            if (byResourceAndFrequency.TryGetValue((member.RelativeIndex, frequency), out FShaderParameterMapInfo? parameterMap))
             {
                 byArchiveIndex[member.ArchiveShaderIndex] = parameterMap;
             }
@@ -95,13 +107,13 @@ internal static class ShaderMapFacts
         return byArchiveIndex;
     }
 
-    private static void Collect(FShader[]? shaders, Dictionary<int, FShaderParameterMapInfo> destination)
+    private static void Collect(FShader[]? shaders, Dictionary<(int ResourceIndex, byte Frequency), FShaderParameterMapInfo> destination)
     {
         foreach (FShader shader in shaders ?? [])
         {
             if (shader?.ParameterMapInfo is { } parameterMap)
             {
-                destination[shader.ResourceIndex] = parameterMap;
+                destination.TryAdd((shader.ResourceIndex, (byte)shader.Target.Frequency), parameterMap);
             }
         }
     }

@@ -1,4 +1,6 @@
+using CUE4Parse.FileProvider;
 using CUE4Parse.FileProvider.Objects;
+using CUE4Parse.FileProvider.Vfs;
 using CUE4Parse.UE4.IO;
 using CUE4Parse.UE4.Objects.Core.Misc;
 using CUE4Parse.UE4.Readers;
@@ -60,7 +62,15 @@ internal sealed class ShaderLibrary : IDisposable
     /// code body into per-shader arrays as it parses and a caller after one character wants none
     /// of it.
     /// </summary>
-    public static ShaderLibrary? Open(GameFile file, VersionContainer versions)
+    public static ShaderLibrary? Open(GameFile file, VersionContainer versions, AbstractFileProvider? provider = null)
+    {
+        IReadOnlyList<IoStoreReader>? fallbackStores = provider is AbstractVfsFileProvider vfs
+            ? vfs.MountedVfs.OfType<IoStoreReader>().OrderByDescending(static reader => reader.ReadOrder).ToArray()
+            : null;
+        return Open(file, versions, fallbackStores);
+    }
+
+    public static ShaderLibrary? Open(GameFile file, VersionContainer versions, IReadOnlyList<IoStoreReader>? fallbackStores)
     {
         GameFileWindow window = new(file);
         FArchive archive = new FStreamArchive(file.Path, window, versions);
@@ -81,7 +91,7 @@ internal sealed class ShaderLibrary : IDisposable
             }
             if (isIoStore && file is VfsEntry { Vfs: IoStoreReader store })
             {
-                ShaderLibrary library = FromIoStore(new FIoStoreShaderCodeArchive(archive), store);
+                ShaderLibrary library = FromIoStore(new FIoStoreShaderCodeArchive(archive), store, fallbackStores);
                 library.Size = file.Size;
                 archive.Dispose();
                 return library;
@@ -96,10 +106,10 @@ internal sealed class ShaderLibrary : IDisposable
         }
     }
 
-    /// <summary>A library over an IoStore archive, reading each shader's group from the container that holds the archive.</summary>
-    private static ShaderLibrary FromIoStore(FIoStoreShaderCodeArchive archive, IoStoreReader store)
+    /// <summary>A library over an IoStore archive, reading each shader's group from the container that holds the archive or a mounted fallback container.</summary>
+    private static ShaderLibrary FromIoStore(FIoStoreShaderCodeArchive archive, IoStoreReader store, IReadOnlyList<IoStoreReader>? fallbackStores)
     {
-        IoStoreShaderCodeSource code = new(archive, store);
+        IoStoreShaderCodeSource code = new(archive, store, fallbackStores);
         return new ShaderLibrary
         {
             SourceType = nameof(FIoStoreShaderCodeArchive),

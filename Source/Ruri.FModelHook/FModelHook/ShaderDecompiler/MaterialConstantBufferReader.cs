@@ -414,7 +414,7 @@ internal static class MaterialConstantBufferReader
         {
             return anonymous;
         }
-        byte tailOp = data[rest];
+        byte tailOp = TranslateOpcode(data[rest]);
 
         if (tailOp == 36 && restSize == 6 && rest + 6 <= data.Length)
         {
@@ -425,7 +425,7 @@ internal static class MaterialConstantBufferReader
         if (tailOp == 36 && restSize == 7 && rest + 7 <= data.Length)
         {
             string swizzle = SwizzleSuffix(data[rest + 1], data[rest + 2], data[rest + 3], data[rest + 4], data[rest + 5]);
-            string? unary = MapUnaryOp(data[rest + 6]);
+            string? unary = MapUnaryOp(TranslateOpcode(data[rest + 6]));
             if (!string.IsNullOrEmpty(swizzle) && unary != null)
             {
                 return $"{baseName}_{swizzle}_{unary}";
@@ -441,10 +441,10 @@ internal static class MaterialConstantBufferReader
             }
         }
 
-        if (restSize == 4 && data[rest] == 3 && rest + 4 <= data.Length)
+        if (restSize == 4 && tailOp == ParameterOpcode && rest + 4 <= data.Length)
         {
             ushort otherIdx = BitConverter.ToUInt16(data, rest + 1);
-            byte binaryOp = data[rest + 3];
+            byte binaryOp = TranslateOpcode(data[rest + 3]);
             string? binary = MapBinaryOp(binaryOp);
             if (binary != null && otherIdx < parameters.Length)
             {
@@ -457,17 +457,22 @@ internal static class MaterialConstantBufferReader
         }
 
         if (restSize == 16 && rest + 16 <= data.Length
-            && data[rest] == 36 && data[rest + 1] == 3 && data[rest + 2] == 0 && data[rest + 3] == 1 && data[rest + 4] == 2            && data[rest + 6] == 3
+            && tailOp == 36 && data[rest + 1] == 3 && data[rest + 2] == 0 && data[rest + 3] == 1 && data[rest + 4] == 2
+            && TranslateOpcode(data[rest + 6]) == ParameterOpcode
             && BitConverter.ToUInt16(data, rest + 7) == paramIdx
-            && data[rest + 9] == 36 && data[rest + 10] == 1 && data[rest + 11] == 3            && data[rest + 15] == 37)
+            && TranslateOpcode(data[rest + 9]) == 36 && data[rest + 10] == 1 && data[rest + 11] == 3
+            && TranslateOpcode(data[rest + 15]) == 37)
         {
             return baseName;
         }
 
         if (restSize == 22 && rest + 22 <= data.Length
-            && data[rest] == 36 && data[rest + 1] == 3 && data[rest + 2] == 0 && data[rest + 3] == 1 && data[rest + 4] == 2            && data[rest + 6] == 3
+            && tailOp == 36 && data[rest + 1] == 3 && data[rest + 2] == 0 && data[rest + 3] == 1 && data[rest + 4] == 2
+            && TranslateOpcode(data[rest + 6]) == ParameterOpcode
             && BitConverter.ToUInt16(data, rest + 7) == paramIdx
-            && data[rest + 9] == 36 && data[rest + 10] == 1 && data[rest + 11] == 3            && data[rest + 15] == 37            && data[rest + 16] == 36)
+            && TranslateOpcode(data[rest + 9]) == 36 && data[rest + 10] == 1 && data[rest + 11] == 3
+            && TranslateOpcode(data[rest + 15]) == 37
+            && TranslateOpcode(data[rest + 16]) == 36)
         {
             string swizzle = SwizzleSuffix(data[rest + 17], data[rest + 18], data[rest + 19], data[rest + 20], data[rest + 21]);
             if (!string.IsNullOrEmpty(swizzle))

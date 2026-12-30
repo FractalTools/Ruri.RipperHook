@@ -57,8 +57,11 @@ public static class UnrealShaders
 
     private static ColumnTable Shaders(DataRequest request)
     {
-        string[] packages = Reached(request.Map,
-            Ruri.RipperHook.BlenderBridge.Statements.StatementSources.Archives(request.List(SeedParam), request.Map));
+        string[] rawSeeds = request.List(SeedParam);
+        string[] packages = request.HasMap
+            ? Reached(request.Map,
+                Ruri.RipperHook.BlenderBridge.Statements.StatementSources.Archives(rawSeeds, request.Map))
+            : SplitPackageSeeds(rawSeeds);
         string[] archives = request.List(ArchivesParam);
         if (packages.Length == 0 && archives.Length == 0)
         {
@@ -67,6 +70,26 @@ public static class UnrealShaders
                 + $"name them with '{SeedParam}' or '{ArchivesParam}'.");
         }
         return Decompile(ShadersId, request, packages, archives: archives);
+    }
+
+    private static string[] SplitPackageSeeds(string[] seeds)
+    {
+        const string prefix = UnrealStatementSource.PackagePrefix;
+        HashSet<string> seen = new(StringComparer.OrdinalIgnoreCase);
+        List<string> packages = [];
+        foreach (string seed in seeds)
+        {
+            foreach (string part in seed.Split(';', StringSplitOptions.RemoveEmptyEntries | StringSplitOptions.TrimEntries))
+            {
+                string path = part.StartsWith(prefix, StringComparison.OrdinalIgnoreCase) ? part[prefix.Length..].TrimStart() : part;
+                path = path.Replace('\\', '/');
+                if (path.Length > 0 && seen.Add(path))
+                {
+                    packages.Add(path);
+                }
+            }
+        }
+        return packages.ToArray();
     }
 
     /// <summary>

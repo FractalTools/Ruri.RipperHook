@@ -31,6 +31,7 @@ namespace Ruri.FModelHook.ShaderDecompiler.Semantics;
 public sealed class MaterialSemanticsResolver : IDisposable
 {
     private const string BasePassPixelShaderPrefix = "TBasePassPS";
+    private const string BasePassPixelShaderFragment = "BasePassPS";
     private const string MaterialPrefix = "Material_";
     private const string MaterialBufferName = "Material";
     private const int SceneColorTarget = 0;
@@ -41,10 +42,22 @@ public sealed class MaterialSemanticsResolver : IDisposable
     private const int SpecularChannel = 1;
     private const int RoughnessChannel = 2;
     private const int OcclusionChannel = 3;
+    private const int OpacityChannel = 3;
     private const int ColorChannels = 3;
     private const int NormalChannels = 2;
     private const int SampleWidth = 4;
     private const int LaneBytes = 4;
+    private static readonly IReadOnlySet<int> EmptyChannels = new HashSet<int>();
+
+    private readonly record struct EvaluatedPass(
+        int ShaderIndex,
+        ShaderBinaryFormat Format,
+        bool HasRuntimeMetadata,
+        SymbolReading Reading,
+        SpirvTaint Taint,
+        int MaterialBuffer,
+        bool IsDeferred,
+        int Score);
 
     private readonly AbstractFileProvider provider;
     private readonly Action<string> log;
@@ -105,7 +118,7 @@ public sealed class MaterialSemanticsResolver : IDisposable
     {
         StringBuilder text = new();
         text.Append("[Unreal] Material '").Append(material.GetPathName()).Append("' resources:");
-        foreach (FMaterialResource resource in material.LoadedMaterialResources)
+        foreach (FMaterialResource resource in material.LoadedMaterialResources ?? [])
         {
             text.Append(' ');
             if (resource.LoadedShaderMap is { } map)
@@ -134,7 +147,7 @@ public sealed class MaterialSemanticsResolver : IDisposable
         while (cursor is UMaterialInterface layer && seen.Add(layer))
         {
             FMaterialShaderMap? best = null;
-            foreach (FMaterialResource resource in layer.LoadedMaterialResources)
+            foreach (FMaterialResource resource in layer.LoadedMaterialResources ?? [])
             {
                 if (resource.LoadedShaderMap is { } map && (best is null || Outranks(map.ShaderMapId, best.ShaderMapId)))
                 {
@@ -175,40 +188,177 @@ public sealed class MaterialSemanticsResolver : IDisposable
         {
             return MaterialSemantics.Unresolved(hash, "the shader map carries no material content");
         }
-        FShader? pixelShader = BasePassPixelShader(content);
-        if (pixelShader is null)
+        List<FShader> primaryCandidates = BasePassPixelShaders(content, customFallback: false);
+        List<FShader> fallbackCandidates = BasePassPixelShaders(content, customFallback: true);
+        if (primaryCandidates.Count == 0 && fallbackCandidates.Count == 0)
         {
             return MaterialSemantics.Unresolved(hash, "the shader map lists no base pass pixel shader");
         }
-        int shaderIndex = ShaderMapCatalog.ShaderIndex(entry, pixelShader.ResourceIndex);
-        if (shaderIndex < 0)
+
+        HashSet<int> evaluatedIndices = new();
+        EvaluatedPass? bestDeferredZero = null;
+        EvaluatedPass? bestForward = null;
+        string? lastError = null;
+
+        EvaluatedPass? immediate = EvaluateCandidates(primaryCandidates, entry, content, materialPath, evaluatedIndices,
+            ref bestDeferredZero, ref bestForward, ref lastError);
+        if (immediate is null && bestForward is not { Score: > 0 } && fallbackCandidates.Count > 0)
         {
-            return MaterialSemantics.Unresolved(hash, $"the library lists no shader at resource {pixelShader.ResourceIndex} of the map");
+            immediate = EvaluateCandidates(fallbackCandidates, entry, content, materialPath, evaluatedIndices,
+                ref bestDeferredZero, ref bestForward, ref lastError);
         }
-        byte[]? raw = entry.Library.GetShaderCode(shaderIndex);
-        if (raw is null || raw.Length == 0)
+
+        EvaluatedPass? chosen = immediate
+            ?? (bestForward is { Score: > 0 } ? bestForward : null)
+            ?? bestDeferredZero
+            ?? bestForward;
+        if (chosen is not { } pass)
         {
-            return MaterialSemantics.Unresolved(hash, $"shader {shaderIndex} has no code in the library");
+            return MaterialSemantics.Unresolved(hash, lastError ?? "the base pass writes neither a deferred GBuffer nor a forward scene colour target");
         }
-        byte[] stripped = UnrealShaderParser.Parse(raw, provider.Versions.Game, out ShaderBinaryFormat format,
-            out UnrealShaderParser.UnrealMetadata? runtimeMetadata);
-        SymbolReading reading = Symbols(materialPath, entry.Platform, content, runtimeMetadata);
-        byte[]? spirv = SpirvFrontend.TryConvert(stripped, out string? error);
-        if (spirv is null)
+
+        bool deferred = pass.IsDeferred;
+        List<MaterialSlotSemantics> slots = Slots(content, pass.Reading.Symbols, pass.Reading.Layout, pass.Taint, deferred);
+        List<MaterialValueSemantics> values = Values(pass.Reading.Fields, pass.MaterialBuffer, pass.Taint, deferred);
+        string mode = deferred ? "deferred" : "forward";
+        string origin = $"{entry.Platform} {pass.Format} {mode} metadata {(pass.HasRuntimeMetadata ? "read" : "none")} {shaderMap.ShaderMapId.FeatureLevel}/{shaderMap.ShaderMapId.QualityLevel} shader {pass.ShaderIndex}";
+        trace(Describe(materialPath, hash, origin, pass.Reading, pass.MaterialBuffer, pass.Taint, slots, values));
+        return new MaterialSemantics(hash, MaterialSemantics.Resolved, slots, values, pass.Reading.Preshaders, IsForward: !deferred);
+    }
+
+    private EvaluatedPass? EvaluateCandidates(
+        List<FShader> candidates,
+        ShaderMapCatalog.Placement entry,
+        FMaterialShaderMapContent content,
+        string materialPath,
+        HashSet<int> evaluatedIndices,
+        ref EvaluatedPass? bestDeferredZero,
+        ref EvaluatedPass? bestForward,
+        ref string? lastError)
+    {
+        foreach (FShader pixelShader in candidates)
         {
-            return MaterialSemantics.Unresolved(hash, $"the front end could not read the base pass: {error}");
+            int shaderIndex = ShaderMapCatalog.ShaderIndex(entry, pixelShader.ResourceIndex);
+            if (shaderIndex < 0)
+            {
+                lastError ??= $"the library lists no shader at resource {pixelShader.ResourceIndex} of the map";
+                continue;
+            }
+            if (!evaluatedIndices.Add(shaderIndex))
+            {
+                continue;
+            }
+            byte[]? raw = entry.Library.GetShaderCode(shaderIndex);
+            if (raw is null || raw.Length == 0)
+            {
+                lastError ??= $"shader {shaderIndex} has no code in the library";
+                continue;
+            }
+            byte[] stripped = UnrealShaderParser.Parse(raw, provider.Versions.Game, out ShaderBinaryFormat format,
+                out UnrealShaderParser.UnrealMetadata? runtimeMetadata);
+            SymbolReading reading = Symbols(materialPath, entry.Platform, content, runtimeMetadata);
+            byte[]? spirv = SpirvFrontend.TryConvert(stripped, out string? error);
+            if (spirv is null)
+            {
+                lastError ??= $"the front end could not read the base pass: {error}";
+                continue;
+            }
+            SpirvTaint taint = SpirvTaint.Analyze(spirv);
+            int materialBuffer = MaterialBuffer(reading.Symbols);
+            HashSet<int> materialTextures = MaterialTextureBindings(reading.Symbols);
+
+            if (taint.Outputs.ContainsKey(BaseColorTarget))
+            {
+                int score = DeferredScore(taint, materialTextures, materialBuffer);
+                EvaluatedPass pass = new(shaderIndex, format, runtimeMetadata is not null, reading, taint, materialBuffer, IsDeferred: true, score);
+                if (score > 0)
+                {
+                    return pass;
+                }
+                bestDeferredZero ??= pass;
+                continue;
+            }
+
+            if (taint.Outputs.ContainsKey(SceneColorTarget) && taint.Outputs.Count <= 2)
+            {
+                int score = ForwardScore(taint, materialTextures, materialBuffer);
+                EvaluatedPass pass = new(shaderIndex, format, runtimeMetadata is not null, reading, taint, materialBuffer, IsDeferred: false, score);
+                if (bestForward is null || pass.Score > bestForward.Value.Score)
+                {
+                    bestForward = pass;
+                }
+            }
         }
-        SpirvTaint taint = SpirvTaint.Analyze(spirv);
-        if (!taint.Outputs.ContainsKey(BaseColorTarget))
+        return null;
+    }
+
+    private static HashSet<int> MaterialTextureBindings(SerializedProgramData symbols)
+    {
+        HashSet<int> bindings = new();
+        foreach (TextureParameter texture in symbols.TextureParameters)
         {
-            return MaterialSemantics.Unresolved(hash, "the base pass writes no base colour target (a Substrate or unlit layout)");
+            if (symbols.GetSetIdFor(texture.Index, ShaderResourceType.Texture) == 0
+                && texture.Name is { } name
+                && name.StartsWith(MaterialPrefix, StringComparison.Ordinal))
+            {
+                bindings.Add(texture.Index);
+            }
         }
-        List<MaterialSlotSemantics> slots = Slots(content, reading.Symbols, reading.Layout, taint);
-        int materialBuffer = MaterialBuffer(reading.Symbols);
-        List<MaterialValueSemantics> values = Values(reading.Fields, materialBuffer, taint);
-        string origin = $"{entry.Platform} {format} metadata {(runtimeMetadata is null ? "none" : "read")} {shaderMap.ShaderMapId.FeatureLevel}/{shaderMap.ShaderMapId.QualityLevel} shader {shaderIndex}";
-        trace(Describe(materialPath, hash, origin, reading, materialBuffer, taint, slots, values));
-        return new MaterialSemantics(hash, MaterialSemantics.Resolved, slots, values, reading.Preshaders);
+        return bindings;
+    }
+
+    private static int DeferredScore(SpirvTaint taint, HashSet<int> materialTextures, int materialBuffer)
+    {
+        HashSet<int> textures = new();
+        bool hasUniform = false;
+        for (int target = NormalTarget; target <= BaseColorTarget; target++)
+        {
+            if (!taint.Outputs.TryGetValue(target, out HashSet<SpirvTaint.Source>[]? components))
+            {
+                continue;
+            }
+            for (int component = 0; component < components.Length; component++)
+            {
+                foreach (SpirvTaint.Source source in components[component])
+                {
+                    if (source.IsTexture && materialTextures.Contains(source.Binding))
+                    {
+                        textures.Add(source.Binding);
+                    }
+                    else if (materialBuffer >= 0 && source.IsUniform && source.Binding == materialBuffer)
+                    {
+                        hasUniform = true;
+                    }
+                }
+            }
+        }
+        return textures.Count * 2 + (hasUniform ? 1 : 0);
+    }
+
+    private static int ForwardScore(SpirvTaint taint, HashSet<int> materialTextures, int materialBuffer)
+    {
+        if (!taint.Outputs.TryGetValue(SceneColorTarget, out HashSet<SpirvTaint.Source>[]? components))
+        {
+            return 0;
+        }
+        HashSet<int> textures = new();
+        bool hasUniform = false;
+        int limit = Math.Min(SampleWidth, components.Length);
+        for (int component = 0; component < limit; component++)
+        {
+            foreach (SpirvTaint.Source source in components[component])
+            {
+                if (source.IsTexture && materialTextures.Contains(source.Binding))
+                {
+                    textures.Add(source.Binding);
+                }
+                else if (materialBuffer >= 0 && source.IsUniform && source.Binding == materialBuffer)
+                {
+                    hasUniform = true;
+                }
+            }
+        }
+        return textures.Count * 2 + (hasUniform ? 1 : 0);
     }
 
     /// <summary>One line per shader map read: where the shader came from, the targets the base pass writes with how many bindings feed each, every binding the pass samples, the constant buffers, every texture binding as the layout names it, each slot's and each field's parts, and what reaches what.</summary>
@@ -249,6 +399,7 @@ public sealed class MaterialSemanticsResolver : IDisposable
                 .Append(" roughness:").AppendJoin(',', slot.RoughnessChannels)
                 .Append(" occlusion:").AppendJoin(',', slot.OcclusionChannels)
                 .Append(" emissive:").AppendJoin(',', slot.EmissiveChannels)
+                .Append(" opacity:").AppendJoin(',', slot.OpacityChannels)
                 .Append(" mask:").AppendJoin(',', slot.OpacityMaskChannels)
                 .Append(']');
         }
@@ -263,6 +414,7 @@ public sealed class MaterialSemanticsResolver : IDisposable
                 .Append(" specular:").Append(value.SpecularLane)
                 .Append(" roughness:").Append(value.RoughnessLane)
                 .Append(" occlusion:").Append(value.OcclusionLane)
+                .Append(" opacity:").Append(value.OpacityLane)
                 .Append(']');
         }
         text.Append("; reach");
@@ -296,21 +448,41 @@ public sealed class MaterialSemanticsResolver : IDisposable
         }
     }
 
-    /// <summary>The first base pass pixel shader of any vertex factory: the material's surface is the same whichever mesh carries it.</summary>
-    private static FShader? BasePassPixelShader(FMaterialShaderMapContent content)
+    /// <summary>
+    /// All candidate base pass pixel shaders across vertex factories, either stock
+    /// <c>TBasePassPS*</c> variants or custom <c>*BasePassPS*</c> fallback variants.
+    /// </summary>
+    private static List<FShader> BasePassPixelShaders(FMaterialShaderMapContent content, bool customFallback)
     {
+        List<FShader> shaders = new();
+        if (content.OrderedMeshShaderMaps is null)
+        {
+            return shaders;
+        }
         foreach (FMeshMaterialShaderMap meshMap in content.OrderedMeshShaderMaps)
         {
+            if (meshMap?.Shaders is null)
+            {
+                continue;
+            }
             foreach (FShader shader in meshMap.Shaders)
             {
-                string typeName = HashedNamesResolver.ResolveShaderTypeName(shader.Type.Hash.ToString("X16"));
-                if (typeName.StartsWith(BasePassPixelShaderPrefix, StringComparison.Ordinal))
+                if (shader is null)
                 {
-                    return shader;
+                    continue;
+                }
+                string typeName = HashedNamesResolver.ResolveShaderTypeName(shader.Type.Hash.ToString("X16"));
+                bool startsWithStock = typeName.StartsWith(BasePassPixelShaderPrefix, StringComparison.Ordinal);
+                bool matches = customFallback
+                    ? !startsWithStock && typeName.Contains(BasePassPixelShaderFragment, StringComparison.Ordinal)
+                    : startsWithStock;
+                if (matches)
+                {
+                    shaders.Add(shader);
                 }
             }
         }
-        return null;
+        return shaders;
     }
 
     /// <summary>
@@ -356,7 +528,7 @@ public sealed class MaterialSemanticsResolver : IDisposable
     private static string TypedMember(MaterialUniformBufferLayout? layout, string member) =>
         layout is not null && layout.TryResolveAuthorName(member, out string typed) ? typed : member;
 
-    private static List<MaterialSlotSemantics> Slots(FMaterialShaderMapContent content, SerializedProgramData symbols, MaterialUniformBufferLayout? layout, SpirvTaint taint)
+    private static List<MaterialSlotSemantics> Slots(FMaterialShaderMapContent content, SerializedProgramData symbols, MaterialUniformBufferLayout? layout, SpirvTaint taint, bool deferred)
     {
         FMaterialTextureParameterInfo[][] groups = content.MaterialCompilationOutput?.UniformExpressionSet?.UniformTextureParameters ?? [];
         List<MaterialSlotSemantics> slots = new();
@@ -373,7 +545,7 @@ public sealed class MaterialSemanticsResolver : IDisposable
                 continue;
             }
             FMaterialTextureParameterInfo parameter = groups[group][index];
-            slots.Add(Slot(group, index, parameter.TextureIndex, ParameterName(parameter), texture.Index, taint));
+            slots.Add(Slot(group, index, parameter.TextureIndex, ParameterName(parameter), texture.Index, taint, deferred));
         }
         return slots;
     }
@@ -389,35 +561,158 @@ public sealed class MaterialSemanticsResolver : IDisposable
     }
 
     /// <summary>
-    /// Emissive is what reaches scene colour and no other target: everything a GBuffer target
-    /// holds lights scene colour too. Occlusion is what reaches the base colour target's alpha
-    /// and nothing else the GBuffer holds: that alpha also takes the specular colour's bounce,
-    /// so base colour, metallic and roughness reach it as well, but each reaches its own
-    /// component too, and the occlusion channel reaches nothing but that alpha and the lighting.
+    /// Deferred: emissive is what reaches scene colour and no other target; occlusion is what
+    /// reaches base colour alpha and nothing else the GBuffer holds; surface channels disambiguate
+    /// cross-taint when another surface part owns a single channel exclusively.
+    /// Forward: single-RT <c>SV_Target0</c> splits RGB color, XY-only tangent normal maps, and
+    /// alpha/opacity (including additive/modulate alpha inference when <c>SV_Target0.w</c> is untainted).
     /// </summary>
-    private static MaterialSlotSemantics Slot(int group, int index, int textureIndex, string parameterName, int binding, SpirvTaint taint)
+    private static MaterialSlotSemantics Slot(int group, int index, int textureIndex, string parameterName, int binding, SpirvTaint taint, bool deferred)
     {
         Func<SpirvTaint.Source, int?> channel = source => source.IsTexture && source.Binding == binding ? source.Channel : null;
-        HashSet<int> emissive = Reaching(taint, channel, SceneColorTarget, 0, ColorChannels);
-        emissive.ExceptWith(ReachingElsewhere(taint, channel, -1, -1));
-        HashSet<int> occlusion = Reaching(taint, channel, BaseColorTarget, OcclusionChannel, 1);
-        occlusion.ExceptWith(ReachingElsewhere(taint, channel, BaseColorTarget, OcclusionChannel));
-        HashSet<int> opacity = new();
+        HashSet<int> opacityMask = new();
         foreach (SpirvTaint.Source source in taint.Discard)
         {
             if (channel(source) is { } discarding)
             {
-                opacity.Add(discarding);
+                opacityMask.Add(discarding);
             }
         }
+
+        if (!deferred)
+        {
+            HashSet<int> opacity = Reaching(taint, channel, SceneColorTarget, OpacityChannel, 1);
+            HashSet<int> rgb = Reaching(taint, channel, SceneColorTarget, 0, ColorChannels);
+            bool diagonalForward = IsDiagonalRgb(taint, channel, SceneColorTarget);
+            HashSet<int> forwardNormal = new();
+            HashSet<int> forwardBaseColor = new();
+
+            if (rgb.Count == 2 && rgb.Contains(0) && rgb.Contains(1))
+            {
+                forwardNormal.UnionWith(rgb);
+            }
+            else
+            {
+                forwardBaseColor.UnionWith(rgb);
+                if (opacity.Count > 0)
+                {
+                    HashSet<int> stripped = new(forwardBaseColor);
+                    stripped.ExceptWith(opacity);
+                    if (stripped.Count > 0)
+                    {
+                        forwardBaseColor = stripped;
+                    }
+                }
+                else if (forwardBaseColor.Count == SampleWidth
+                    && forwardBaseColor.Contains(0)
+                    && forwardBaseColor.Contains(1)
+                    && forwardBaseColor.Contains(2)
+                    && forwardBaseColor.Contains(3)
+                    && ReachesAllRgb(taint, channel, SceneColorTarget, 3))
+                {
+                    forwardBaseColor.Remove(3);
+                    opacity.Add(3);
+                }
+            }
+
+            return new MaterialSlotSemantics(group, index, textureIndex, parameterName,
+                forwardBaseColor,
+                forwardNormal,
+                EmptyChannels,
+                EmptyChannels,
+                EmptyChannels,
+                EmptyChannels,
+                EmptyChannels,
+                opacity,
+                opacityMask,
+                diagonalForward && forwardBaseColor.Count > 0);
+        }
+
+        HashSet<int> emissive = Reaching(taint, channel, SceneColorTarget, 0, ColorChannels);
+        emissive.ExceptWith(ReachingElsewhere(taint, channel, -1, -1));
+        HashSet<int> occlusion = Reaching(taint, channel, BaseColorTarget, OcclusionChannel, 1);
+        occlusion.ExceptWith(ReachingElsewhere(taint, channel, BaseColorTarget, OcclusionChannel));
+        HashSet<int> shaping = Reaching(taint, channel, NormalTarget, 0, SampleWidth);
+        shaping.UnionWith(Reaching(taint, channel, SurfaceTarget, 0, SampleWidth));
+        HashSet<int> baseColor = Reaching(taint, channel, BaseColorTarget, 0, ColorChannels);
+        baseColor.ExceptWith(shaping);
+        bool diagonalDeferred = IsDiagonalRgb(taint, channel, BaseColorTarget);
+
+        HashSet<int> metallic = Reaching(taint, channel, SurfaceTarget, MetallicChannel, 1);
+        HashSet<int> specular = Reaching(taint, channel, SurfaceTarget, SpecularChannel, 1);
+        HashSet<int> roughness = Reaching(taint, channel, SurfaceTarget, RoughnessChannel, 1);
+        DisambiguateSurfaceChannels(metallic, specular, roughness);
+
         return new MaterialSlotSemantics(group, index, textureIndex, parameterName,
-            Reaching(taint, channel, BaseColorTarget, 0, ColorChannels),
+            baseColor,
             Reaching(taint, channel, NormalTarget, 0, NormalChannels),
-            Reaching(taint, channel, SurfaceTarget, MetallicChannel, 1),
-            Reaching(taint, channel, SurfaceTarget, SpecularChannel, 1),
-            Reaching(taint, channel, SurfaceTarget, RoughnessChannel, 1),
-            occlusion, emissive, opacity);
+            metallic,
+            specular,
+            roughness,
+            occlusion,
+            emissive,
+            EmptyChannels,
+            opacityMask,
+            diagonalDeferred && baseColor.Count > 0);
     }
+
+    /// <summary>
+    /// Removes cross-taint between packed surface channels on the same slot: when one surface
+    /// part owns a single channel exclusively, remove that channel from any multi-channel sibling
+    /// set as long as at least one channel remains.
+    /// </summary>
+    private static void DisambiguateSurfaceChannels(HashSet<int> metallic, HashSet<int> specular, HashSet<int> roughness)
+    {
+        HashSet<int>[] parts = [metallic, specular, roughness];
+        bool changed;
+        do
+        {
+            changed = false;
+            HashSet<int> ownedSingles = new();
+            foreach (HashSet<int> part in parts)
+            {
+                if (part.Count == 1)
+                {
+                    ownedSingles.UnionWith(part);
+                }
+            }
+            if (ownedSingles.Count == 0)
+            {
+                break;
+            }
+            foreach (HashSet<int> part in parts)
+            {
+                if (part.Count <= 1)
+                {
+                    continue;
+                }
+                HashSet<int> refined = new(part);
+                refined.ExceptWith(ownedSingles);
+                if (refined.Count > 0 && refined.Count < part.Count)
+                {
+                    part.Clear();
+                    part.UnionWith(refined);
+                    changed = true;
+                }
+            }
+        }
+        while (changed);
+    }
+
+    private static bool IsDiagonalRgb(SpirvTaint taint, Func<SpirvTaint.Source, int?> selector, int target)
+    {
+        HashSet<int> r = Reaching(taint, selector, target, 0, 1);
+        HashSet<int> g = Reaching(taint, selector, target, 1, 1);
+        HashSet<int> b = Reaching(taint, selector, target, 2, 1);
+        return r.Contains(0) && !r.Contains(1) && !r.Contains(2)
+            && g.Contains(1) && !g.Contains(0) && !g.Contains(2)
+            && b.Contains(2) && !b.Contains(0) && !b.Contains(1);
+    }
+
+    private static bool ReachesAllRgb(SpirvTaint taint, Func<SpirvTaint.Source, int?> selector, int target, int ch) =>
+        Reaching(taint, selector, target, 0, 1).Contains(ch)
+        && Reaching(taint, selector, target, 1, 1).Contains(ch)
+        && Reaching(taint, selector, target, 2, 1).Contains(ch);
 
     /// <summary>
     /// Every preshader field of the material buffer that feeds a part, lane by lane. A uniform
@@ -428,7 +723,7 @@ public sealed class MaterialSemanticsResolver : IDisposable
     /// surface component. A lane reaching several parts is a factor -- a blend weight, a
     /// distance, a switch -- and names none of them.
     /// </summary>
-    private static List<MaterialValueSemantics> Values(IReadOnlyList<PreshaderField> fields, int materialBuffer, SpirvTaint taint)
+    private static List<MaterialValueSemantics> Values(IReadOnlyList<PreshaderField> fields, int materialBuffer, SpirvTaint taint, bool deferred)
     {
         List<MaterialValueSemantics> values = new();
         if (materialBuffer < 0)
@@ -441,6 +736,53 @@ public sealed class MaterialSemanticsResolver : IDisposable
                 source.IsUniform && source.Binding == materialBuffer && source.LaneOffset >= field.Offset && source.LaneOffset < field.Offset + field.Rows * LaneBytes
                     ? (source.LaneOffset - field.Offset) / LaneBytes
                     : null;
+
+            if (!deferred)
+            {
+                HashSet<int> r = Reaching(taint, lane, SceneColorTarget, 0, 1);
+                HashSet<int> g = Reaching(taint, lane, SceneColorTarget, 1, 1);
+                HashSet<int> b = Reaching(taint, lane, SceneColorTarget, 2, 1);
+                HashSet<int> opacityReaching = Reaching(taint, lane, SceneColorTarget, OpacityChannel, 1);
+
+                HashSet<int> diagonalRgb = new();
+                if (field.Rows >= ColorChannels)
+                {
+                    if (r.Contains(0) && !g.Contains(0) && !b.Contains(0)) diagonalRgb.Add(0);
+                    if (g.Contains(1) && !r.Contains(1) && !b.Contains(1)) diagonalRgb.Add(1);
+                    if (b.Contains(2) && !r.Contains(2) && !g.Contains(2)) diagonalRgb.Add(2);
+                }
+
+                HashSet<int> opacityLanes = new(opacityReaching);
+                opacityLanes.ExceptWith(diagonalRgb);
+                int? opacityLane = MaterialSlotSemantics.Single(opacityLanes);
+
+                int?[] forwardBaseColor = new int?[ColorChannels];
+                int?[] emptyEmissive = new int?[ColorChannels];
+                HashSet<int>[] rgbComponents = [r, g, b];
+                for (int component = 0; component < ColorChannels; component++)
+                {
+                    HashSet<int> candidates = new(rgbComponents[component]);
+                    candidates.ExceptWith(opacityReaching);
+                    HashSet<int> filtered = new();
+                    foreach (int candidate in candidates)
+                    {
+                        bool reachesAllThree = r.Contains(candidate) && g.Contains(candidate) && b.Contains(candidate);
+                        if (!reachesAllThree)
+                        {
+                            filtered.Add(candidate);
+                        }
+                    }
+                    forwardBaseColor[component] = MaterialSlotSemantics.Single(filtered);
+                }
+
+                MaterialValueSemantics forwardValue = new(field, forwardBaseColor, emptyEmissive, null, null, null, null, opacityLane);
+                if (forwardValue.PlaysAPart)
+                {
+                    values.Add(forwardValue);
+                }
+                continue;
+            }
+
             HashSet<int> elsewhere = ReachingElsewhere(taint, lane, -1, -1);
             HashSet<int> shaping = Reaching(taint, lane, NormalTarget, 0, SampleWidth);
             shaping.UnionWith(Reaching(taint, lane, SurfaceTarget, 0, SampleWidth));
