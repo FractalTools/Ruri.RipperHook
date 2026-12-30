@@ -1,7 +1,9 @@
 using AssetRipper.Import.Logging;
+using AssetRipper.SourceGenerated;
 using CUE4Parse.UE4.Assets.Exports.Animation;
 using CUE4Parse.UE4.Objects.Core.Math;
 using CUE4Parse.UE4.Objects.Engine;
+using CUE4Parse.UE4.Objects.Engine.Curves;
 using CUE4Parse_Conversion.Animations;
 using CUE4Parse_Conversion.Dto;
 using CUE4Parse_Conversion.Writers.ActorX.Structs.Animations;
@@ -13,7 +15,9 @@ namespace Ruri.FModelHook.BlenderBridge.Readers;
 /// <summary>
 /// An animation sequence decoded into sampled tracks: every bone track of its skeleton sampled
 /// once per frame (CUE4Parse decodes whatever codec the sequence used, ACL included) as local
-/// position, rotation and scale in the host's basis, addressed by the bone's transform path.
+/// position, rotation and scale in the host's basis, addressed by the bone's transform path,
+/// plus every morph/scalar curve sampled across the same frame grid as Unity-convention
+/// <c>blendShape.&lt;name&gt;</c> float tracks (0..100).
 ///
 /// This is the whole of reading a sequence. What is done with the samples afterwards -- reduced
 /// to keys and written into a Unity clip, or reduced and handed to a host as curves -- is the
@@ -24,9 +28,11 @@ public static class UnrealClip
     private const string AclCodecMarker = "ACL";
     private const float AclErrorThresholdCentimetres = 0.01f;
     private const float AclVirtualVertexDistanceCentimetres = 3f;
+    private const string BlendShapePrefix = "blendShape.";
+    private const float BlendShapeScale = 100f;
 
-    /// <summary>One sequence sampled: its rate, the frames it was sampled at, its tracks, and the precision it was compressed to.</summary>
-    public sealed record Sampled(float SampleRate, int FrameCount, List<ClipTrack> Tracks, ClipTolerance? Tolerance);
+    /// <summary>One sequence sampled: its rate, the frames it was sampled at, its bone tracks, float tracks, and the precision it was compressed to.</summary>
+    public sealed record Sampled(float SampleRate, int FrameCount, List<ClipTrack> Tracks, List<ClipFloatTrack> FloatTracks, ClipTolerance? Tolerance);
 
     /// <summary>
     /// The sequence sampled, or null with a line saying why. A sequence whose skeleton does not
@@ -91,9 +97,61 @@ public static class UnrealClip
             }
             tracks.Add(new ClipTrack { Path = rest.Path, Positions = positions, Rotations = rotations, Scales = scales });
         }
+
+        List<ClipFloatTrack> floatTracks = SampleFloatCurves(source, frameCount);
         float toleranceScale = UnrealSourceOptions.AnimationToleranceValue();
-        return new Sampled(sampleRate, frameCount, tracks,
+        return new Sampled(sampleRate, frameCount, tracks, floatTracks,
             toleranceScale > 0f ? Tolerance(source, basis, toleranceScale) : null);
+    }
+
+    /// <summary>
+    /// Every non-zero float curve on the sequence sampled onto the clip's frame grid as a
+    /// Unity-convention <c>blendShape.&lt;name&gt;</c> channel (0..100, empty path so a host matches
+    /// any skinned mesh carrying that morph target). Unreal morph curves are stored in [0..1] on
+    /// <see cref="UAnimSequence.CompressedCurveData"/> without binding to a specific mesh component.
+    /// </summary>
+    private static List<ClipFloatTrack> SampleFloatCurves(UAnimSequence source, int frameCount)
+    {
+        List<ClipFloatTrack> result = [];
+        FFloatCurve[]? curves = source.CompressedCurveData?.FloatCurves;
+        if (curves is not { Length: > 0 })
+        {
+            return result;
+        }
+        foreach (FFloatCurve curve in curves)
+        {
+            string name = curve.CurveName.Text;
+            FRichCurve? richCurve = curve.FloatCurve;
+            if (string.IsNullOrEmpty(name) || richCurve?.Keys is not { Length: > 0 })
+            {
+                continue;
+            }
+            float[] values = new float[frameCount];
+            bool anyNonZero = false;
+            for (int frame = 0; frame < frameCount; frame++)
+            {
+                // Match the bone tracks' source endpoints even when the output frame count was rounded.
+                float time = frameCount > 1 ? source.SequenceLength * (frame / (frameCount - 1f)) : 0f;
+                float sampled = richCurve.Eval(time) * BlendShapeScale;
+                values[frame] = sampled;
+                if (MathF.Abs(sampled) > 1e-4f)
+                {
+                    anyNonZero = true;
+                }
+            }
+            if (!anyNonZero)
+            {
+                continue;
+            }
+            result.Add(new ClipFloatTrack
+            {
+                Path = string.Empty,
+                Attribute = BlendShapePrefix + name,
+                TargetClass = ClassIDType.SkinnedMeshRenderer,
+                Values = values,
+            });
+        }
+        return result;
     }
 
     /// <summary>

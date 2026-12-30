@@ -94,10 +94,12 @@ public static class ClipStatement
     }
 
     /// <summary>Rewrite curve paths onto the skeleton's own full paths through the suffix-CRC
-    /// join: a hashed placeholder resolves by its literal hash, a restored path that is not
-    /// literally a skeleton path resolves by hashing, a verbatim match is left alone.</summary>
+    /// join, with a case-insensitive path fallback for engines whose bone names are case-insensitive
+    /// (Unreal FName: e.g. Skeleton 'Head' vs SkeletalMesh 'head'): a hashed placeholder resolves
+    /// by its literal hash, a restored path that is not literally a skeleton path resolves by
+    /// hashing or case-folded path match, a verbatim match is left alone.</summary>
     private static (int Repaired, int Unmatched) Repair(List<Channel> channels, IReadOnlySet<string> skeletonPaths,
-        Dictionary<uint, string> suffixes)
+        Dictionary<uint, string> suffixes, Dictionary<string, string> caseFolded)
     {
         int repaired = 0;
         int unmatched = 0;
@@ -107,7 +109,8 @@ public static class ClipStatement
             {
                 continue;
             }
-            if (suffixes.TryGetValue(UnitySkinning.EntryCrc(channel.Path), out string? real))
+            if (suffixes.TryGetValue(UnitySkinning.EntryCrc(channel.Path), out string? real)
+                || caseFolded.TryGetValue(channel.Path, out real))
             {
                 channel.Path = real;
                 repaired++;
@@ -120,6 +123,20 @@ public static class ClipStatement
         return (repaired, unmatched);
     }
 
+    private static Dictionary<string, string> CaseFoldedTable(IReadOnlyList<string> skeletonPaths)
+    {
+        Dictionary<string, string> table = new(StringComparer.OrdinalIgnoreCase);
+        foreach (string path in skeletonPaths)
+        {
+            if (path.Length == 0)
+            {
+                continue;
+            }
+            table.TryAdd(path, path);
+        }
+        return table;
+    }
+
     /// <summary>The clip as the given skeleton plays it. <paramref name="skeletonPaths"/>
     /// re-anchors every curve; <paramref name="avatarJson"/>, when stated, solves a
     /// muscle-encoded clip into bone curves that replace whatever rode on those paths.</summary>
@@ -129,21 +146,22 @@ public static class ClipStatement
         (ClipCurveBlob.ClipIndex meta, List<Channel> channels) = Parse(clip.MetaJson, clip.Curves);
         HashSet<string> paths = new(skeletonPaths, StringComparer.Ordinal);
         Dictionary<uint, string> suffixes = UnitySkinning.SuffixTable(skeletonPaths);
-        (int repaired, int unmatched) = Repair(channels, paths, suffixes);
+        Dictionary<string, string> caseFolded = CaseFoldedTable(skeletonPaths);
+        (int repaired, int unmatched) = Repair(channels, paths, suffixes, caseFolded);
         if (unmatched > 0)
         {
             note($"{clip.Name}: {unmatched} curve path(s) matched no bone of the target skeleton ({repaired} re-anchored)");
         }
         if (avatarJson.Length > 0)
         {
-            Solve(clip, meta, channels, paths, suffixes, avatarJson, note);
+            Solve(clip, meta, channels, paths, suffixes, caseFolded, avatarJson, note);
         }
         (string metaJson, byte[] curves) = Write(meta, channels);
         return clip with { MetaJson = metaJson, Curves = curves };
     }
 
     private static void Solve(StatementClip clip, ClipCurveBlob.ClipIndex meta, List<Channel> channels, HashSet<string> paths,
-        Dictionary<uint, string> suffixes, string avatarJson, Action<string> note)
+        Dictionary<uint, string> suffixes, Dictionary<string, string> caseFolded, string avatarJson, Action<string> note)
     {
         (List<(string Attribute, HermiteCurve Curve)> floatChannels, float sampleRate, bool bakeXZ, bool bakeY,
             bool bakeOrientation) = ClipCurveBlob.ReadFloatChannels(clip.MetaJson, clip.Curves);
@@ -171,7 +189,7 @@ public static class ClipStatement
         (string solvedMeta, byte[] solvedCurves) = ClipCurveBlob.BuildSolved(pose, consumed, bakeXZ, bakeY, bakeOrientation);
         (_, List<Channel> solved) = Parse(solvedMeta, solvedCurves);
         HashSet<string> goalJoints = new(AvatarMuscleReferential.GoalJoints, StringComparer.Ordinal);
-        (_, int unmatched) = Repair(solved.Where(channel => !goalJoints.Contains(channel.Path)).ToList(), paths, suffixes);
+        (_, int unmatched) = Repair(solved.Where(channel => !goalJoints.Contains(channel.Path)).ToList(), paths, suffixes, caseFolded);
         if (unmatched > 0)
         {
             note($"{clip.Name}: {unmatched} solved humanoid bone path(s) matched no bone of the target skeleton");

@@ -119,9 +119,9 @@ namespace Ruri.ACL
             IsValid = true;
         }
 
-        private bool WrapOptimized => Version > Version_02_00_00 && ((_misc >> 30) & 1) != 0;
+        public bool WrapOptimized => Version > Version_02_00_00 && ((_misc >> 30) & 1) != 0;
         private bool HasScale => (_misc & 1) != 0;
-        private float DefaultScale => (_misc >> 1) & 1;
+        public float DefaultScale => (_misc >> 1) & 1;
         private int ScaleFormat => (int)((_misc >> 2) & 1);
         private int TranslationFormat => (int)((_misc >> 3) & 1);
         private int RotationFormat => (int)((_misc >> 4) & 15);
@@ -248,10 +248,12 @@ namespace Ruri.ACL
         private int SubTrackType(int entriesBase, int trackIndex)
             => (int)((U32(entriesBase + (trackIndex >> 4) * 4) >> ((15 - (trackIndex & 15)) * 2)) & 3);
 
-        public bool DecompressTransforms(float sampleTime, AclTransform[] output)
+        public bool DecompressTransforms(float sampleTime, AclTransform[] output, AclTransform[] defaultPoses = null)
         {
             if (!IsValid || TrackType != TrackTypeQvvf || output == null || output.Length < NumTracks)
                 return false;
+
+            bool useVariableDefault = defaultPoses != null && defaultPoses.Length >= NumTracks;
 
             int numTracks = (int)NumTracks;
             if (numTracks == 0)
@@ -388,7 +390,7 @@ namespace Ruri.ACL
                     int type = SubTrackType(rotTypesBase, t);
                     if (type == 0)
                     {
-                        output[t].Rotation = Quaternion.Identity;
+                        output[t].Rotation = useVariableDefault ? defaultPoses[t].Rotation : Quaternion.Identity;
                     }
                     else if (type == 1)
                     {
@@ -419,7 +421,7 @@ namespace Ruri.ACL
                     int type = SubTrackType(transTypesBase, t);
                     if (type == 0)
                     {
-                        output[t].Translation = Vector3.Zero;
+                        output[t].Translation = useVariableDefault ? defaultPoses[t].Translation : Vector3.Zero;
                     }
                     else if (type == 1)
                     {
@@ -449,9 +451,17 @@ namespace Ruri.ACL
 
             if (!hasScale)
             {
-                var defaultScale = new Vector3(DefaultScale);
-                for (int t = 0; t < numTracks; t++)
-                    output[t].Scale = defaultScale;
+                if (useVariableDefault)
+                {
+                    for (int t = 0; t < numTracks; t++)
+                        output[t].Scale = defaultPoses[t].Scale;
+                }
+                else
+                {
+                    var defaultScale = new Vector3(DefaultScale);
+                    for (int t = 0; t < numTracks; t++)
+                        output[t].Scale = defaultScale;
+                }
             }
             else
             {
@@ -464,7 +474,7 @@ namespace Ruri.ACL
                     int type = SubTrackType(scaleTypesBase, t);
                     if (type == 0)
                     {
-                        output[t].Scale = defaultScale;
+                        output[t].Scale = useVariableDefault ? defaultPoses[t].Scale : defaultScale;
                     }
                     else if (type == 1)
                     {
