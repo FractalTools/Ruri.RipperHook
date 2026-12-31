@@ -1,3 +1,4 @@
+using AssetRipper.SourceGenerated.Extensions.Enums.AnimationClip;
 using AssetRipper.SourceGenerated.Extensions.Enums.AnimationClip.Bones;
 
 namespace Ruri.RipperHook.Humanoid;
@@ -46,4 +47,12 @@ public sealed class HumanMuscles
     };
 
     public static HumanMuscles Current { get; set; } = Unity;
+
+    public string AttributeOf(HumanoidMuscleType index)
+    {
+        int muscle = index - HumanoidMuscleType.Muscles;
+        return muscle < 0 ? index.ToAttributeString()
+            : muscle < Names.Length ? Names[muscle]
+            : (index - Names.Length + (int)MuscleType.Last).ToAttributeString();
+    }
 }
