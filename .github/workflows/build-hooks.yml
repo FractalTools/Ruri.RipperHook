@@ -215,8 +215,18 @@ jobs:
           GH_TOKEN: ${{ github.token }}
           GH_REPO: ${{ github.repository }}
         run: |
-          gh release delete latest --cleanup-tag --yes || true
-          gh release create latest RipperHook-PureRelease.zip --target "$GITHUB_SHA" --title "Latest build" --notes "Pure RipperHook build of $GITHUB_SHA"
+          for attempt in 1 2 3; do
+            if gh api -X PATCH "repos/$GH_REPO/git/refs/tags/latest" -f sha="$GITHUB_SHA" -F force=true >/dev/null 2>&1 \
+              || gh api -X POST "repos/$GH_REPO/git/refs" -f ref="refs/tags/latest" -f sha="$GITHUB_SHA" >/dev/null 2>&1; then
+              if gh release view latest >/dev/null 2>&1; then
+                gh release upload latest RipperHook-PureRelease.zip --clobber && \
+                gh release edit latest --target "$GITHUB_SHA" --title "Latest build" --notes "Pure RipperHook build of $GITHUB_SHA" && break
+              else
+                gh release create latest RipperHook-PureRelease.zip --target "$GITHUB_SHA" --title "Latest build" --notes "Pure RipperHook build of $GITHUB_SHA" && break
+              fi
+            fi
+            [ "$attempt" -lt 3 ] && sleep $((attempt * 3)) || exit 1
+          done
 
   prune-runs:
     name: Prune older runs
