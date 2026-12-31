@@ -53,6 +53,7 @@ public static class UnrealDatasets
     public const string ArchivesId = "unreal.archives";
     public const string WorldsId = "unreal.worlds";
     public const string WorldCellsId = "unreal.world.cells";
+    public const string WorldPostGradingId = "unreal.world.post_grading";
     public const string ActorsId = "unreal.actors";
     public const string CharactersId = "unreal.characters";
     public const string CharactersAnimationsId = "unreal.characters.animations";
@@ -173,6 +174,11 @@ public static class UnrealDatasets
             + "the install carries its package. Stating a window (minX, minY, maxX, maxY in Unreal units) keeps only the cells "
             + "whose bounds cross it, an always-loaded cell belonging to every window; stating a level keeps one hierarchical level.",
             WorldCells);
+        Datasets.Publish(WorldPostGradingId, DataRole.Internal,
+            [DataParam.Text(WorldParam), DataParam.List(SeedParam)],
+            "Global post-process overrides of the persistent world and optional cell packages, "
+            + "blended together in priority order. One row per overridden field, then a summary.",
+            WorldPostGrading);
         Datasets.Publish(MeshGeometryId, DataRole.Internal, [DataParam.Text(PackageParam)],
             "Every LOD of every mesh in one package as raw buffers -- positions, normals, tangents, "
             + "every texture coordinate set, colours, triangle indices, the material sections and -- for "
@@ -1220,6 +1226,21 @@ public static class UnrealDatasets
             table.Row(world.Package, world.Name, world.Partitioned ? "1" : "0", world.Cells.Count,
                 minX, minY, maxX, maxY);
         }
+        return table.Build();
+    }
+
+    private static ColumnTable WorldPostGrading(DataRequest request)
+    {
+        TableBuilder table = new(WorldPostGradingId, "kind", "field", "arity#", "x#", "y#", "z#", "w#",
+            "sources#", "skipped_local#", "failed_packages#", "note");
+        UnrealPostProcess.Result result = UnrealPostProcess.Read(UnrealProviderSession.Open(request.GameRoot),
+            request.Text(WorldParam), request.List(SeedParam));
+        foreach (UnrealPostProcess.Field field in result.Fields)
+        {
+            Vector4 value = field.Value;
+            table.Row("field", field.Name, field.Arity, value.X, value.Y, value.Z, value.W, field.Sources, 0, 0, "");
+        }
+        table.Row("summary", "", 0, 0, 0, 0, 0, result.Sources, result.SkippedLocal, result.FailedPackages, result.Note);
         return table.Build();
     }
 

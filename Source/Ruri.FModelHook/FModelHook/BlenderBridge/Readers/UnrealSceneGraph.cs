@@ -106,7 +106,9 @@ public static class UnrealSceneGraph
     }
 
     /// <summary>Every actor of a world's persistent level; none, with a line saying so, when the level does not load.</summary>
-    public static IEnumerable<UObject> Actors(UWorld world, string package)
+    public static IEnumerable<UObject> Actors(UWorld world, string package) => Actors(world, package, null);
+
+    internal static IEnumerable<UObject> Actors(UWorld world, string package, Action<Exception>? onActorError)
     {
         // A world that names no persistent level, or a level that states no actor
         // array, is a world with nothing placed in it -- said once, rather than
@@ -122,7 +124,19 @@ public static class UnrealSceneGraph
         }
         foreach (FPackageIndex? pointer in actors)
         {
-            if (pointer?.Load() is { } actor)
+            // A failure inside MoveNext would otherwise close the iterator before
+            // a consumer could skip just the bad actor.
+            UObject? actor;
+            try
+            {
+                actor = pointer?.Load();
+            }
+            catch (Exception exception) when (onActorError is not null)
+            {
+                onActorError(exception);
+                continue;
+            }
+            if (actor is not null)
             {
                 yield return actor;
             }
