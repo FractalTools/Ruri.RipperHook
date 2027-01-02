@@ -14,6 +14,7 @@ using Newtonsoft.Json;
 using Ruri.RipperHook.AR;
 using Ruri.RipperHook.BlenderBridge.Data;
 using Ruri.RipperHook.CabMapping;
+using Ruri.RipperHook.HookUtils.ExportPlanHook;
 using Ruri.RipperHook.HookUtils.GameBundleHook;
 
 namespace Ruri.RipperHook.CLI;
@@ -282,6 +283,7 @@ internal static class HeadlessRunner
 
             try
             {
+                ExportPlanHook.RootNames = scenePlacements is not null ? [] : options.Names;
                 handler.Export(gameData, options.ExportPath, LocalFileSystem.Instance);
             }
             catch (Exception ex) when (options.FailFast)
@@ -290,6 +292,10 @@ internal static class HeadlessRunner
                 {
                     ExportFilter.Failures.Add(new ExportFilter.Failure("(unknown)", null, $"{ex.GetType().Name}: {ex.Message}", ex.ToString()));
                 }
+            }
+            finally
+            {
+                ExportPlanHook.RootNames = [];
             }
 
             if (scenePlacements is not null)

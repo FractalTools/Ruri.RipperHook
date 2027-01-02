@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
 using AssetRipper.Assets.Bundles;
 using AssetRipper.Export.UnityProjects;
 
@@ -19,6 +20,8 @@ public delegate IExportPlan ExportPlanFactory(GameBundle bundle, IReadOnlyList<I
 
 public static class ExportPlanHook
 {
+    public static IReadOnlyList<Regex> RootNames { get; set; } = [];
+
     private static readonly ConditionalWeakTable<ProjectExporter, ExportPlanFactory> Factories = new();
 
     /// <summary>The plan one export follows, stated by the feature that chose that export's exporters.</summary>
